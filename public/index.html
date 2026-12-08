@@ -443,7 +443,7 @@
     <aside class="rightbar">
       <div class="right-card modes-card"><h3>Modes</h3><div id="modes" class="mode-grid"></div></div>
       <div class="right-card overview-card"><h3>System Overview</h3><div id="stats"></div></div>
-      <div class="right-card alarm-card" id="alarmCard" hidden><h3>Alarms</h3><div class="stat"><div class="stat-icon">!</div><div><strong id="alarmCount">—</strong><span id="alarmCountLabel">Observed active</span></div></div><div class="subtle" id="alarmSummary"></div><button type="button" class="sort" id="alarmOpen" onclick="openAlarmHistory()">Alarm History ›</button></div>
+      <div class="right-card alarm-card" id="alarmCard" hidden><h3>Alarms</h3><div class="stat"><div class="stat-icon">!</div><div><strong id="alarmCount">—</strong><span id="alarmCountLabel">Observed active</span></div></div><button type="button" class="sort" id="alarmOpen" onclick="openAlarmHistory()">Alarm History ›</button></div>
       <div class="right-card"><h3>Connection</h3><div id="connectionCard"></div></div>
     </aside>
     </div>
@@ -1919,14 +1919,14 @@
       if (data.enabled !== true) { if (alarmOpen) window.closeAlarmHistory(); return; }
       const active = Array.isArray(data.active) ? data.active : [];
       const unacked = active.filter(a => !a.acknowledged).length;
+      alarmEl('alarmCountLabel').textContent = 'Observed active';
       alarmEl('alarmCount').textContent = active.length;
       alarmEl('alarmCount').style.color = unacked ? 'var(--red)' : '';
-      alarmEl('alarmSummary').textContent = unacked + ' unacknowledged · ' + (active.length - unacked) + ' acknowledged';
       alarmEl('alarmActiveSummary').textContent = 'Observed active since plugin start: ' + active.length + '. Unresolved conditions may remain listed.';
       alarmEl('alarmActiveRows').innerHTML = active.map(a => '<tr><td>' + esc(alarmTime(a)) + '</td><td>' + esc(alarmName(a)) + '</td><td class="alarm-' + alarmSeverity(a) + '">' + esc(alarmSeverity(a)) + '</td><td>' + (a.acknowledged ? 'Acknowledged' : 'Unacknowledged') + '</td></tr>').join('') || '<tr><td colspan="4">No observed active alarms.</td></tr>';
     } catch (_) {
       alarmEl('alarmCount').textContent = '—';
-      alarmEl('alarmSummary').textContent = 'Alarm status unavailable';
+      alarmEl('alarmCountLabel').textContent = 'Alarm status unavailable';
       alarmEl('alarmActiveSummary').textContent = 'Alarm status unavailable';
       alarmEl('alarmActiveRows').textContent = '';
     } finally { alarmStatusBusy = false; }
