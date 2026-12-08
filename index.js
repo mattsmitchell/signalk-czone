@@ -4,6 +4,7 @@ const path = require('path')
 const fs = require('fs')
 const zcf = require('./lib/zcf')
 const inputs = require('./lib/inputs')
+const alarms = require('./lib/alarms')
 const czone = require('./lib/czone')
 const nmea = require('./lib/nmea2000')
 const monitoring = require('./lib/monitoring')
@@ -117,6 +118,8 @@ function networkTimestamp (date = new Date()) {
 module.exports = function (app) {
   let settings = {}
   let mapping = null
+  let alarmTracker = null
+  let lastAlarmObservation = null
   let restartPlugin = null
   let nmeaReady = false
   let nmeaReadyRetryTimer = null
@@ -289,11 +292,15 @@ module.exports = function (app) {
   function loadConfiguredZcf () {
     if (!fs.existsSync(zcfPath())) {
       mapping = null
+      alarmTracker = alarms.createAlarmTracker()
+      lastAlarmObservation = null
       switchInputs = []
       inputState = new Map()
       return null
     }
     mapping = zcf.load(zcfPath())
+    alarmTracker = alarms.createAlarmTracker(mapping)
+    lastAlarmObservation = null
     mapping.commandDeviceId = selectCommandDeviceId(mapping)
     publishedCircuitValues.clear()
     // The parser gives { meters: [...] } with the table's details; older
@@ -1150,6 +1157,17 @@ module.exports = function (app) {
   function handleRawFrame (line) {
     const frame = nmea.parseRawLine(line)
     if (!frame) return
+    if (frame.pgn === alarms.ALARM_PGN && settings.alarmMonitoringEnabled === true && alarmTracker) {
+      const observation = alarmTracker.observe(frame)
+      if (observation) {
+        lastAlarmObservation = { ...observation, observedAt: new Date().toISOString() }
+        // Experimental observation stream only: the state flag is not yet
+        // sufficient to publish a definitive Signal K alarm lifecycle.
+        publishDelta('electrical.czone.alarms.lastObservation', lastAlarmObservation)
+        log(`CZone alarm ${observation.event}: ${observation.name || observation.key} (${observation.severity}) ${observation.raw}`)
+      }
+      return
+    }
     sourcePicker.learn(frame)
     observeModeCommand(frame)
     handleMonitoringFrame(frame)
@@ -1555,6 +1573,12 @@ module.exports = function (app) {
           default: false,
           description: 'Victron GX only (Venus OS 3.60 or later). The circuits appear as switches on the GX touch screen, Remote Console and VRM, one card per CZone category. Switching there needs CZone read/write control enabled, and circuits set to confirm before turning off (on) are not turned off (on) from there unless other apps are allowed to.'
         },
+        alarmMonitoringEnabled: {
+          type: 'boolean',
+          title: 'Experimental passive CZone alarm monitoring',
+          default: false,
+          description: 'Observe native CZone alarm frames without sending commands. Publishes diagnostic observations only until lifecycle decoding is validated.'
+        },
         monitoringEnabled: {
           type: 'boolean',
           title: 'Monitoring',
@@ -1705,6 +1729,9 @@ module.exports = function (app) {
       candump = null
       if (monitorFastPacket) monitorFastPacket.clear()
       monitorFastPacket = null
+      if (alarmTracker) alarmTracker.clear()
+      alarmTracker = null
+      lastAlarmObservation = null
       sourcePicker.clear()
       sensorRuntime = null
       monitorValues = new Map()
@@ -1734,6 +1761,7 @@ module.exports = function (app) {
     },
 
     registerWithRouter: router => {
+      router.get('/alarms/status', (_req, res) => res.json({ enabled: settings.alarmMonitoringEnabled === true, lastObservation: lastAlarmObservation }))
       router.get('/inputs', (_req, res) => {
         res.json({
           inputs: switchInputs.map(i => ({
