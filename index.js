@@ -4,6 +4,7 @@ const path = require('path')
 const fs = require('fs')
 const zcf = require('./lib/zcf')
 const inputs = require('./lib/inputs')
+const alarms = require('./lib/alarms')
 const czone = require('./lib/czone')
 const nmea = require('./lib/nmea2000')
 const monitoring = require('./lib/monitoring')
@@ -12,6 +13,7 @@ const { createCandump, chooseCanDevice, PGNS: CANDUMP_PGNS } = require('./lib/ca
 const { createSourcePicker } = require('./lib/sources')
 const { powerHistory } = require('./lib/power-history')
 const { createTrends } = require('./lib/trends')
+const { createTrendStore } = require('./lib/trends/storage')
 const { createTrendViews } = require('./lib/trend-views')
 const { cardSetupArchive, CARD_SETUP_FILE } = require('./lib/trends/venus-card')
 const signalk = require('./lib/signalk')
@@ -117,6 +119,11 @@ function networkTimestamp (date = new Date()) {
 module.exports = function (app) {
   let settings = {}
   let mapping = null
+  let alarmTracker = null
+  let alarmNotifications = alarms.createNotifications()
+  let lastAlarmObservation = null
+  let alarmStore = null
+  let alarmStorageStatus = null
   let restartPlugin = null
   let nmeaReady = false
   let nmeaReadyRetryTimer = null
@@ -218,6 +225,7 @@ module.exports = function (app) {
   let circuitTemps = new Map()
   let monitorFastPacket = null
   let candump = null
+  let alarmCandump = null
   let candumpDevice = null
   let jsonOutListener = null
   // Which device each meter and sender is read from (lib/sources).
@@ -289,11 +297,15 @@ module.exports = function (app) {
   function loadConfiguredZcf () {
     if (!fs.existsSync(zcfPath())) {
       mapping = null
+      alarmTracker = alarms.createAlarmTracker()
+      lastAlarmObservation = null
       switchInputs = []
       inputState = new Map()
       return null
     }
     mapping = zcf.load(zcfPath())
+    alarmTracker = alarms.createAlarmTracker(mapping)
+    lastAlarmObservation = null
     mapping.commandDeviceId = selectCommandDeviceId(mapping)
     publishedCircuitValues.clear()
     // The parser gives { meters: [...] } with the table's details; older
@@ -1003,6 +1015,21 @@ module.exports = function (app) {
 
   // On a Victron GX only (Venus OS ships candump), and only with senders or
   // meters to read. `app._czoneSpawn` lets the tests stand in for candump.
+  function startAlarmCandump () {
+    const onVenus = typeof app._czoneSpawn === 'function' || fs.existsSync('/opt/victronenergy')
+    if (!onVenus || settings.alarmMonitoringEnabled !== true) return
+    const can = chooseCanDevice(settings.monitorCanDevice, app.config && app.config.settings)
+    alarmCandump = createCandump({
+      device: can.device, pgns: [alarms.ALARM_PGN, inputs.INPUT_PGN], timestamps: true, log,
+      spawnFn: typeof app._czoneSpawn === 'function' ? app._czoneSpawn : undefined,
+      onLine: line => {
+        const frame = nmea.parseRawLine(line)
+        if (frame) handleAlarmFrame(frame, true)
+      }
+    })
+    alarmCandump.start()
+  }
+
   function startCandump () {
     const onVenus = typeof app._czoneSpawn === 'function' || fs.existsSync('/opt/victronenergy')
     const wanted = monitoringRuntime && (monitoringRuntime.meters.length || sensorRuntime.senders.length)
@@ -1147,9 +1174,36 @@ module.exports = function (app) {
     }
   }
 
+  function publishAlarmObservation (observation) {
+    lastAlarmObservation = { ...observation, observedAt: new Date().toISOString() }
+    publishDelta('electrical.czone.alarms.lastObservation', lastAlarmObservation)
+    const note = alarmNotifications.observe(lastAlarmObservation)
+    if (note && settings.alarmNotificationsExperimental === true) publishDelta(note.path, note.value)
+    if (alarmStore) {
+      alarmStorageStatus = alarmStore.appendAlarmEvent(alarms.csvRow(lastAlarmObservation), Date.now(), alarms.CSV_FIELDS.join(',') + '\n')
+    }
+    log(`CZone alarm ${observation.event}: ${observation.name || observation.key} (${observation.severity}) ${observation.raw}`)
+  }
+
+  function handleAlarmFrame (frame, fromCandump = false) {
+    if (!fromCandump && alarmCandump && alarmCandump.delivering()) return
+    if (settings.alarmMonitoringEnabled === true && alarmTracker) {
+      if (frame.pgn === alarms.ALARM_PGN) {
+        const observation = alarmTracker.observe(frame)
+        if (observation) publishAlarmObservation(observation)
+        return
+      }
+      if (frame.pgn === inputs.INPUT_PGN) {
+        for (const observation of alarmTracker.observeInput(frame)) publishAlarmObservation(observation)
+      }
+    }
+  }
+
   function handleRawFrame (line) {
     const frame = nmea.parseRawLine(line)
     if (!frame) return
+    handleAlarmFrame(frame)
+    if (frame.pgn === alarms.ALARM_PGN && settings.alarmMonitoringEnabled === true) return
     sourcePicker.learn(frame)
     observeModeCommand(frame)
     handleMonitoringFrame(frame)
@@ -1555,6 +1609,24 @@ module.exports = function (app) {
           default: false,
           description: 'Victron GX only (Venus OS 3.60 or later). The circuits appear as switches on the GX touch screen, Remote Console and VRM, one card per CZone category. Switching there needs CZone read/write control enabled, and circuits set to confirm before turning off (on) are not turned off (on) from there unless other apps are allowed to.'
         },
+        alarmNotificationsExperimental: {
+          type: 'boolean',
+          title: 'Named CZone notifications',
+          default: false,
+          description: 'Requires passive alarm monitoring. Native acknowledgements and confirmed COI switch clearances return notifications to normal. Other alarm types may remain active until their clearance is understood. Do not use as an authoritative alarm list.'
+        },
+        alarmHistoryEnabled: {
+          type: 'boolean',
+          title: 'Record CZone alarm observations to CSV',
+          default: true,
+          description: 'Uses existing trend storage location and free-space safeguards; on GX removable storage only. Requires passive alarm monitoring.'
+        },
+        alarmMonitoringEnabled: {
+          type: 'boolean',
+          title: 'Passive CZone alarm monitoring',
+          default: false,
+          description: 'Observe native CZone alarm frames without sending commands. Publishes diagnostic observations and optional named Signal K notifications.'
+        },
         monitoringEnabled: {
           type: 'boolean',
           title: 'Monitoring',
@@ -1611,6 +1683,10 @@ module.exports = function (app) {
       publishSettingsRevision()
       registerCircuitPutHandlers()
       registerModePutHandlers()
+      alarmStore = settings.alarmMonitoringEnabled === true && settings.alarmHistoryEnabled !== false
+        ? createTrendStore({ directory: settings.trendDirectory ? String(settings.trendDirectory).trim() : null, fallbackDir: configDir, log })
+        : null
+      alarmStorageStatus = null
       trends = createTrends({
         enabled: settings.trendsEnabled === true,
         directory: settings.trendDirectory,
@@ -1670,6 +1746,7 @@ module.exports = function (app) {
         app.on('nmea2000JsonOut', jsonOutListener)
       }
       startCandump()
+      startAlarmCandump()
 
       startupModeInferenceDone = false
       if (startupModeInferenceTimer) clearTimeout(startupModeInferenceTimer)
@@ -1701,10 +1778,18 @@ module.exports = function (app) {
       rawListener = null
       if (jsonOutListener && typeof app.removeListener === 'function') app.removeListener('nmea2000JsonOut', jsonOutListener)
       jsonOutListener = null
+      if (alarmCandump) alarmCandump.stop()
+      alarmCandump = null
       if (candump) candump.stop()
       candump = null
       if (monitorFastPacket) monitorFastPacket.clear()
       monitorFastPacket = null
+      if (alarmTracker) alarmTracker.clear()
+      alarmTracker = null
+      alarmNotifications = alarms.createNotifications()
+      lastAlarmObservation = null
+      alarmStore = null
+      alarmStorageStatus = null
       sourcePicker.clear()
       sensorRuntime = null
       monitorValues = new Map()
@@ -1734,6 +1819,11 @@ module.exports = function (app) {
     },
 
     registerWithRouter: router => {
+      router.get('/alarms/history', (req, res) => {
+        const query = req.query || {}
+        res.json(alarmStore ? alarmStore.readAlarmHistory(query.month, query.offset, query.limit) : { available: false, reason: 'history_disabled', months: [], rows: [] })
+      })
+      router.get('/alarms/status', (_req, res) => res.json({ enabled: settings.alarmMonitoringEnabled === true, lastObservation: lastAlarmObservation, active: alarmNotifications.active(), storage: alarmStorageStatus, candump: alarmCandump ? alarmCandump.status() : null }))
       router.get('/inputs', (_req, res) => {
         res.json({
           inputs: switchInputs.map(i => ({

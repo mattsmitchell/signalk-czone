@@ -46,3 +46,13 @@ assert(statuses.at(-1).includes('Loaded 110 CZone circuits'))
 canonicalPlugin.stop()
 
 console.log('Configuration namespace tests passed')
+
+// Custom configurator must expose and persist the alarm backend settings.
+const configurator = fs.readFileSync(path.join(__dirname, '../public/remoteEntry.js'), 'utf8')
+for (const key of ['alarmMonitoringEnabled', 'alarmHistoryEnabled', 'alarmNotificationsExperimental']) {
+  assert(configurator.includes('configuration.' + key), key + ' must reflect saved configuration')
+  assert(configurator.includes('persist({ ' + key + ': e.target.checked })'), key + ' must persist changes')
+}
+assert(configurator.includes('configuration.alarmHistoryEnabled !== false'), 'history defaults on')
+assert(configurator.includes('configuration.alarmNotificationsExperimental === true'), 'notifications default off')
+console.log('Alarm configuration UI wiring checks passed')

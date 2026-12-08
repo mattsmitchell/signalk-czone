@@ -164,3 +164,39 @@ assert(el('#circuits').innerHTML.includes('Charge · 7 min ago'))
 assert(el('#circuits').innerHTML.includes('Updated 9 min ago · instance 2'))
 assert.strictEqual(run('monitorAge(3 * 86400e3)'), '3 d ago')
 console.log('Stale monitoring readings tests passed')
+
+ // Alarm sidebar and history share the trend modal styling, but do not
+ // send any control requests. Exercise actual rendering against REST data.
+ ;(async () => {
+  assert(html.indexOf('id="stats"') < html.indexOf('id="alarmCard"'))
+  assert(html.indexOf('id="alarmCard"') < html.indexOf('id="connectionCard"'))
+  const nodes = {}
+  const node = id => nodes[id] || (nodes[id] = { style: {}, hidden: true, classList: { add () {}, remove () {} }, focus () {} })
+  const alarm = { name: 'Bilge <Float>', severity: 'critical', acknowledged: true, observedAt: '2026-12-08T06:46:45.785Z', event: 'ackObserved' }
+  let enabled = false
+  const requests = []
+  const ctx = vm.createContext({
+    API: '/plugins/signalk-czone', window: {}, trend: { open: false },
+    esc: context.esc, document: { getElementById: node, addEventListener () {}, body: node('body') },
+    fetch: async (url, options) => {
+      requests.push({ url, options })
+      return { ok: true, json: async () => url.includes('/status') ? { enabled, active: [alarm] } : { available: true, month: '2026-12', months: ['2026-12'], rows: [alarm], more: false } }
+    }
+  })
+  vm.runInContext(section('  const alarmEl =', '  function renderStats()'), ctx)
+  await vm.runInContext('refreshAlarmStatus()', ctx)
+  assert.strictEqual(node('alarmCard').hidden, true)
+  enabled = true
+  await vm.runInContext('refreshAlarmStatus()', ctx)
+  assert.strictEqual(node('alarmCard').hidden, false)
+  assert.strictEqual(node('alarmCount').textContent, 1)
+  assert(!html.includes('id="alarmSummary"'))
+  assert(node('alarmActiveRows').innerHTML.includes('Acknowledged'))
+  assert(node('alarmActiveRows').innerHTML.includes('Bilge &lt;Float&gt;'))
+  await vm.runInContext('alarmOpen = true; loadAlarmHistory()', ctx)
+  assert(node('alarmHistoryRows').innerHTML.includes('Acknowledged'))
+  assert(node('alarmHistoryRows').innerHTML.includes('Bilge &lt;Float&gt;'))
+  assert.strictEqual(node('alarmOlder').disabled, true)
+  assert(requests.every(r => !r.options.method && r.options.credentials === 'include'))
+  console.log('Alarm sidebar and history rendering tests passed')
+ })().catch(err => { console.error(err); process.exitCode = 1 })
