@@ -54,6 +54,17 @@ try {
   const rows = fs.readFileSync(file, 'utf8').trim().split('\n')
   assert.strictEqual(rows.length, alarmValues().length + 1)
   assert.strictEqual(rows[0], CSV_FIELDS.join(','))
+  let historyResponse
+  routes['/alarms/history']({ query: { limit: '2' } }, { json: x => { historyResponse = x } })
+  assert.strictEqual(historyResponse.available, true)
+  assert.strictEqual(historyResponse.rows.length, 2)
+  assert.strictEqual(historyResponse.rows[0].event, alarmValues()[alarmValues().length - 1].value.event)
+  assert.strictEqual(historyResponse.more, true)
+  const historyMonth = historyResponse.month
+  routes['/alarms/history']({ query: { month: historyMonth, offset: '2', limit: '2' } }, { json: x => { historyResponse = x } })
+  assert.strictEqual(historyResponse.rows.length, 2)
+  routes['/alarms/history']({ query: { month: '../bad' } }, { json: x => { historyResponse = x } })
+  assert.strictEqual(historyResponse.available, false)
   plugin.stop()
   assert.strictEqual(status().lastObservation, null)
   // Direct GX alarm receiver sees events which the Signal K raw stream misses.
