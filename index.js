@@ -224,6 +224,7 @@ module.exports = function (app) {
   let circuitTemps = new Map()
   let monitorFastPacket = null
   let candump = null
+  let alarmCandump = null
   let candumpDevice = null
   let jsonOutListener = null
   // Which device each meter and sender is read from (lib/sources).
@@ -1013,6 +1014,21 @@ module.exports = function (app) {
 
   // On a Victron GX only (Venus OS ships candump), and only with senders or
   // meters to read. `app._czoneSpawn` lets the tests stand in for candump.
+  function startAlarmCandump () {
+    const onVenus = typeof app._czoneSpawn === 'function' || fs.existsSync('/opt/victronenergy')
+    if (!onVenus || settings.alarmMonitoringEnabled !== true) return
+    const can = chooseCanDevice(settings.monitorCanDevice, app.config && app.config.settings)
+    alarmCandump = createCandump({
+      device: can.device, pgns: [alarms.ALARM_PGN, inputs.INPUT_PGN], timestamps: true, log,
+      spawnFn: typeof app._czoneSpawn === 'function' ? app._czoneSpawn : undefined,
+      onLine: line => {
+        const frame = nmea.parseRawLine(line)
+        if (frame) handleAlarmFrame(frame, true)
+      }
+    })
+    alarmCandump.start()
+  }
+
   function startCandump () {
     const onVenus = typeof app._czoneSpawn === 'function' || fs.existsSync('/opt/victronenergy')
     const wanted = monitoringRuntime && (monitoringRuntime.meters.length || sensorRuntime.senders.length)
@@ -1170,9 +1186,8 @@ module.exports = function (app) {
     log(`CZone alarm ${observation.event}: ${observation.name || observation.key} (${observation.severity}) ${observation.raw}`)
   }
 
-  function handleRawFrame (line) {
-    const frame = nmea.parseRawLine(line)
-    if (!frame) return
+  function handleAlarmFrame (frame, fromCandump = false) {
+    if (!fromCandump && alarmCandump && alarmCandump.delivering()) return
     if (settings.alarmMonitoringEnabled === true && alarmTracker) {
       if (frame.pgn === alarms.ALARM_PGN) {
         const observation = alarmTracker.observe(frame)
@@ -1183,6 +1198,13 @@ module.exports = function (app) {
         for (const observation of alarmTracker.observeInput(frame)) publishAlarmObservation(observation)
       }
     }
+  }
+
+  function handleRawFrame (line) {
+    const frame = nmea.parseRawLine(line)
+    if (!frame) return
+    handleAlarmFrame(frame)
+    if (frame.pgn === alarms.ALARM_PGN && settings.alarmMonitoringEnabled === true) return
     sourcePicker.learn(frame)
     observeModeCommand(frame)
     handleMonitoringFrame(frame)
@@ -1725,6 +1747,7 @@ module.exports = function (app) {
         app.on('nmea2000JsonOut', jsonOutListener)
       }
       startCandump()
+      startAlarmCandump()
 
       startupModeInferenceDone = false
       if (startupModeInferenceTimer) clearTimeout(startupModeInferenceTimer)
@@ -1756,6 +1779,8 @@ module.exports = function (app) {
       rawListener = null
       if (jsonOutListener && typeof app.removeListener === 'function') app.removeListener('nmea2000JsonOut', jsonOutListener)
       jsonOutListener = null
+      if (alarmCandump) alarmCandump.stop()
+      alarmCandump = null
       if (candump) candump.stop()
       candump = null
       if (monitorFastPacket) monitorFastPacket.clear()
@@ -1794,7 +1819,7 @@ module.exports = function (app) {
     },
 
     registerWithRouter: router => {
-      router.get('/alarms/status', (_req, res) => res.json({ enabled: settings.alarmMonitoringEnabled === true, lastObservation: lastAlarmObservation, storage: alarmStorageStatus }))
+      router.get('/alarms/status', (_req, res) => res.json({ enabled: settings.alarmMonitoringEnabled === true, lastObservation: lastAlarmObservation, storage: alarmStorageStatus, candump: alarmCandump ? alarmCandump.status() : null }))
       router.get('/inputs', (_req, res) => {
         res.json({
           inputs: switchInputs.map(i => ({
