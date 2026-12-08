@@ -511,7 +511,7 @@ var signalk_czone = (function () {
       ),
 
       React.createElement('div', { style: { marginBottom: 14, padding: 12, border: '1px solid #ccc', borderRadius: 6 } },
-        React.createElement('strong', null, 'CZone alarms (experimental)'),
+        React.createElement('strong', null, 'CZone alarms'),
         React.createElement('div', { style: { marginTop: 6, fontSize: 12 } }, 'Passively observes native CZone alarms. No alarm-related commands are sent to the network. Off by default.'),
         React.createElement('div', { style: { marginTop: 9 } },
           React.createElement('label', null,
@@ -529,7 +529,7 @@ var signalk_czone = (function () {
         React.createElement('div', { style: { marginTop: 9 } },
           React.createElement('label', null,
             React.createElement('input', { type: 'checkbox', checked: configuration.alarmNotificationsExperimental === true, disabled: busy || configuration.alarmMonitoringEnabled !== true, onChange: function (e) { persist({ alarmNotificationsExperimental: e.target.checked }) } }),
-            ' Publish experimental named Signal K notifications'
+            ' Publish named Signal K notifications'
           )
         ),
         React.createElement('div', { style: { marginTop: 6, fontSize: 12 } }, 'Native acknowledgements silence notifications (normal) while retaining the underlying active condition. Confirmed COI switch clearances also return notifications to normal. Other alarm types may remain active; this is not yet an authoritative alarm list.')
