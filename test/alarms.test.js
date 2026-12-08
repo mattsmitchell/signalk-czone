@@ -39,3 +39,8 @@ assert.strictEqual(unknown.name, null)
 tracker.clear()
 assert.strictEqual(tracker.observe(bilge).event, 'activeObserved')
 console.log('CZone alarm observation tests passed')
+
+// Synthetic reference-style reports: bit 0x20 is not sufficient for ACK.
+tracker.clear()
+assert.strictEqual(tracker.observe(frame('279916110d002100')).event, 'activeObserved')
+assert.strictEqual(tracker.observe(frame('279916110d003100')).event, 'stateFlagSet')
