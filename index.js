@@ -13,6 +13,7 @@ const { createCandump, chooseCanDevice, PGNS: CANDUMP_PGNS } = require('./lib/ca
 const { createSourcePicker } = require('./lib/sources')
 const { powerHistory } = require('./lib/power-history')
 const { createTrends } = require('./lib/trends')
+const { createTrendStore } = require('./lib/trends/storage')
 const { createTrendViews } = require('./lib/trend-views')
 const { cardSetupArchive, CARD_SETUP_FILE } = require('./lib/trends/venus-card')
 const signalk = require('./lib/signalk')
@@ -120,6 +121,8 @@ module.exports = function (app) {
   let mapping = null
   let alarmTracker = null
   let lastAlarmObservation = null
+  let alarmStore = null
+  let alarmStorageStatus = null
   let restartPlugin = null
   let nmeaReady = false
   let nmeaReadyRetryTimer = null
@@ -1163,7 +1166,14 @@ module.exports = function (app) {
         lastAlarmObservation = { ...observation, observedAt: new Date().toISOString() }
         // Experimental observation stream only: the state flag is not yet
         // sufficient to publish a definitive Signal K alarm lifecycle.
+        if (alarmStore) {
+          alarmStorageStatus = alarmStore.appendAlarmEvent(alarms.csvRow(lastAlarmObservation), Date.now(), alarms.CSV_FIELDS.join(',') + '\n')
+        }
         publishDelta('electrical.czone.alarms.lastObservation', lastAlarmObservation)
+        if (settings.alarmNotificationsExperimental === true) {
+          const note = alarms.notification(observation)
+          if (note) publishDelta(note.path, note.value)
+        }
         log(`CZone alarm ${observation.event}: ${observation.name || observation.key} (${observation.severity}) ${observation.raw}`)
       }
       return
@@ -1573,11 +1583,23 @@ module.exports = function (app) {
           default: false,
           description: 'Victron GX only (Venus OS 3.60 or later). The circuits appear as switches on the GX touch screen, Remote Console and VRM, one card per CZone category. Switching there needs CZone read/write control enabled, and circuits set to confirm before turning off (on) are not turned off (on) from there unless other apps are allowed to.'
         },
+        alarmNotificationsExperimental: {
+          type: 'boolean',
+          title: 'Experimental named CZone notifications (active observations only)',
+          default: false,
+          description: 'Requires passive alarm monitoring. Notifications may remain active after CZone clears them until lifecycle decoding is validated. Do not use as an authoritative alarm list.'
+        },
+        alarmHistoryEnabled: {
+          type: 'boolean',
+          title: 'Record CZone alarm observations to CSV',
+          default: true,
+          description: 'Uses existing trend storage location and free-space safeguards; on GX removable storage only. Requires passive alarm monitoring.'
+        },
         alarmMonitoringEnabled: {
           type: 'boolean',
           title: 'Experimental passive CZone alarm monitoring',
           default: false,
-          description: 'Observe native CZone alarm frames without sending commands. Publishes diagnostic observations only until lifecycle decoding is validated.'
+          description: 'Observe native CZone alarm frames without sending commands. Publishes diagnostic observations and optional experimental notifications until lifecycle decoding is validated.'
         },
         monitoringEnabled: {
           type: 'boolean',
@@ -1635,6 +1657,10 @@ module.exports = function (app) {
       publishSettingsRevision()
       registerCircuitPutHandlers()
       registerModePutHandlers()
+      alarmStore = settings.alarmMonitoringEnabled === true && settings.alarmHistoryEnabled !== false
+        ? createTrendStore({ directory: settings.trendDirectory ? String(settings.trendDirectory).trim() : null, fallbackDir: configDir, log })
+        : null
+      alarmStorageStatus = null
       trends = createTrends({
         enabled: settings.trendsEnabled === true,
         directory: settings.trendDirectory,
@@ -1732,6 +1758,8 @@ module.exports = function (app) {
       if (alarmTracker) alarmTracker.clear()
       alarmTracker = null
       lastAlarmObservation = null
+      alarmStore = null
+      alarmStorageStatus = null
       sourcePicker.clear()
       sensorRuntime = null
       monitorValues = new Map()
@@ -1761,7 +1789,7 @@ module.exports = function (app) {
     },
 
     registerWithRouter: router => {
-      router.get('/alarms/status', (_req, res) => res.json({ enabled: settings.alarmMonitoringEnabled === true, lastObservation: lastAlarmObservation }))
+      router.get('/alarms/status', (_req, res) => res.json({ enabled: settings.alarmMonitoringEnabled === true, lastObservation: lastAlarmObservation, storage: alarmStorageStatus }))
       router.get('/inputs', (_req, res) => {
         res.json({
           inputs: switchInputs.map(i => ({
