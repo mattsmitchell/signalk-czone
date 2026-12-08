@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0-beta.27
+
+- Publish every valid CZone monitoring observation to Signal K, including unchanged values, to preserve measurement cadence for time-series logging and battery monitoring.
+- Keep source selection, invalid-reading filtering, circuit-state caching, fast-packet decoding and local CSV trend sampling unchanged.
+
 ## 0.3.0-beta.26
 
 - Add opt-in passive native CZone alarm monitoring (PGN 65295), ZCF name resolution, severity decoding and timestamped monthly CSV history (#53).
