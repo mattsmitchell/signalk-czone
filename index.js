@@ -974,11 +974,10 @@ module.exports = function (app) {
 
   function publishMonitoringDelta (meter, pathName, value, source) {
     if (!monitoringRuntime || !Number.isFinite(value)) return
-    // Kept for the Monitoring tab (live or not) and handed to the trends
-    // before the change check: a steady reading is still a live one.
+    // A steady reading is still a fresh observation. Keep the Monitoring
+    // tab and trends updated, and publish every valid measurement.
     monitorValues.set(pathName, { value, at: Date.now() })
     if (trends && !/\.capacity$/.test(pathName)) trends.observe(pathName, value)
-    if (!monitoringRuntime.publishable(pathName, value)) return
     const delta = signalk.delta(pathName, value, source)
     if (typeof app.handleMessage === 'function') app.handleMessage(PLUGIN_ID, delta)
     else if (typeof app.emit === 'function') app.emit('delta', delta)
@@ -1795,7 +1794,6 @@ module.exports = function (app) {
       monitorValues = new Map()
       circuitTemps = new Map()
       if (reassembler) reassembler.clear()
-      if (monitoringRuntime) monitoringRuntime.clear()
       monitoringRuntime = null
       if (trends) trends.stop()
       trends = null
