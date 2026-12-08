@@ -56,6 +56,33 @@ try {
   assert.strictEqual(rows[0], CSV_FIELDS.join(','))
   plugin.stop()
   assert.strictEqual(status().lastObservation, null)
+  // Direct GX alarm receiver sees events which the Signal K raw stream misses.
+  let child
+  app._czoneSpawn = (command, args) => {
+    assert.strictEqual(command, 'candump')
+    assert.deepStrictEqual(args, ['-t', 'a', 'vecan0,00FF0F00:01FFFF00,00FF1C00:01FFFF00'])
+    child = new EventEmitter()
+    child.stdout = new EventEmitter()
+    child.stderr = new EventEmitter()
+    child.pid = 1234
+    child.kill = () => {}
+    return child
+  }
+  values.length = 0
+  plugin.start({ trendDirectory: history, alarmMonitoringEnabled: true, alarmHistoryEnabled: false })
+  assert(child)
+  child.emit('spawn')
+  const direct = (stamp, id, bytes) => child.stdout.emit('data', Buffer.from('(' + stamp + ') vecan0 ' + id + ' [8] ' + bytes + '\n'))
+  direct('1796704624.242150', '1CFF0F05', '27 99 18 11 09 00 01 FF')
+  direct('1796704629.252586', '1CFF0F05', '27 99 18 11 09 00 01 FF')
+  raw('2026-12-08T04:37:12.000Z R 1CFF0F05 27 99 18 11 09 00 11 FF')
+  direct('1796704633.352785', '1CFF0F05', '27 99 18 11 09 00 11 FF')
+  assert.deepStrictEqual(alarmValues().map(v => v.value.event), ['activeObserved', 'stateFlagSet'])
+  assert.strictEqual(alarmValues()[0].value.timestamp, new Date(1796704624242).toISOString())
+  assert.strictEqual(status().candump.lines, 3)
+  assert.strictEqual(sent.length, 0)
+  plugin.stop()
+  delete app._czoneSpawn
   // On GX never fall back to internal flash; even a custom path needs a
   // removable mount. On low space refuse writes without affecting reception.
   const gx = createTrendStore({ isVenus: true, mountsProvider: () => '', fallbackDir: config, directory: history })
