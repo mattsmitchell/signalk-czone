@@ -1613,7 +1613,7 @@ module.exports = function (app) {
           type: 'boolean',
           title: 'Experimental named CZone notifications',
           default: false,
-          description: 'Requires passive alarm monitoring. Confirmed COI switch clearances return notifications to normal. Other alarm types may remain active until their clearance is understood. Do not use as an authoritative alarm list.'
+          description: 'Requires passive alarm monitoring. Native acknowledgements and confirmed COI switch clearances return notifications to normal. Other alarm types may remain active until their clearance is understood. Do not use as an authoritative alarm list.'
         },
         alarmHistoryEnabled: {
           type: 'boolean',
