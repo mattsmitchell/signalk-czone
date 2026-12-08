@@ -44,3 +44,10 @@ console.log('CZone alarm observation tests passed')
 tracker.clear()
 assert.strictEqual(tracker.observe(frame('279916110d002100')).event, 'activeObserved')
 assert.strictEqual(tracker.observe(frame('279916110d003100')).event, 'stateFlagSet')
+
+// A stale source association must not hide a native alarm report.
+tracker.clear()
+assert.strictEqual(tracker.observe(frame('27991611090001ff', 3)).event, 'activeObserved')
+assert.strictEqual(tracker.observe(frame('27991611090011ff', 7)).event, 'stateFlagSet')
+assert.strictEqual(tracker.observe(frame('27991611090001ff', 7)).event, 'activeObserved')
+assert.strictEqual(tracker.observe(frame('27991611090001ff', 7)), null)
