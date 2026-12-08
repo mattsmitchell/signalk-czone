@@ -1215,7 +1215,7 @@
 
   // A trend is one Signal K path: a circuit's current, or any monitored value.
   function showTrend(series) {
-    if (alarmOpen) window.closeAlarmHistory();
+    if (typeof alarmOpen !== 'undefined' && alarmOpen) window.closeAlarmHistory();
     trend.open = true; trend.series = series; trend.data = []; trend.hover = null;
     trend.list = [Object.assign({}, series, { rgb: TREND_RGB, data: [], gapMs: 0, latest: null })];
     trend.picker = false; trend.pickItems = null;
