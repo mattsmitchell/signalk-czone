@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0-beta.26
+
+- Add opt-in passive native CZone alarm monitoring (PGN 65295), ZCF name resolution, severity decoding and timestamped monthly CSV history (#53).
+- Publish optional named Signal K notifications under `notifications.czone.*`; native acknowledgement silences announcements while retaining the underlying active condition, and corroborated COI switch clearance returns notifications to normal.
+- Add an Alarms sidebar card with observed active count and a read-only history popup with active conditions, acknowledgement status, severity colours, monthly selection and pagination.
+- Use filtered direct CAN reception on Venus OS, with Signal K raw reception as fallback; preserve CAN timestamps and suppress duplicate observations.
+- Reuse trend storage safeguards on GX removable media. Alarm monitoring and named notifications remain off by default; no new dependencies or alarm-related CAN transmissions.
+- COI bilge lifecycle validated on SugarShack; other alarm clearances, restart reconciliation and production Ubuntu latency remain to be validated. Active counts reflect observations since startup, not an authoritative native alarm inventory.
+
 ## 0.3.0-beta.25
 
 - Compare up to five trend values in one chart, with overlay or stacked layouts and scales grouped by unit (#49).
