@@ -1157,26 +1157,31 @@ module.exports = function (app) {
     }
   }
 
+  function publishAlarmObservation (observation) {
+    lastAlarmObservation = { ...observation, observedAt: new Date().toISOString() }
+    if (alarmStore) {
+      alarmStorageStatus = alarmStore.appendAlarmEvent(alarms.csvRow(lastAlarmObservation), Date.now(), alarms.CSV_FIELDS.join(',') + '\n')
+    }
+    publishDelta('electrical.czone.alarms.lastObservation', lastAlarmObservation)
+    if (settings.alarmNotificationsExperimental === true) {
+      const note = alarms.notification(observation)
+      if (note) publishDelta(note.path, note.value)
+    }
+    log(`CZone alarm ${observation.event}: ${observation.name || observation.key} (${observation.severity}) ${observation.raw}`)
+  }
+
   function handleRawFrame (line) {
     const frame = nmea.parseRawLine(line)
     if (!frame) return
-    if (frame.pgn === alarms.ALARM_PGN && settings.alarmMonitoringEnabled === true && alarmTracker) {
-      const observation = alarmTracker.observe(frame)
-      if (observation) {
-        lastAlarmObservation = { ...observation, observedAt: new Date().toISOString() }
-        // Experimental observation stream only: the state flag is not yet
-        // sufficient to publish a definitive Signal K alarm lifecycle.
-        if (alarmStore) {
-          alarmStorageStatus = alarmStore.appendAlarmEvent(alarms.csvRow(lastAlarmObservation), Date.now(), alarms.CSV_FIELDS.join(',') + '\n')
-        }
-        publishDelta('electrical.czone.alarms.lastObservation', lastAlarmObservation)
-        if (settings.alarmNotificationsExperimental === true) {
-          const note = alarms.notification(observation)
-          if (note) publishDelta(note.path, note.value)
-        }
-        log(`CZone alarm ${observation.event}: ${observation.name || observation.key} (${observation.severity}) ${observation.raw}`)
+    if (settings.alarmMonitoringEnabled === true && alarmTracker) {
+      if (frame.pgn === alarms.ALARM_PGN) {
+        const observation = alarmTracker.observe(frame)
+        if (observation) publishAlarmObservation(observation)
+        return
       }
-      return
+      if (frame.pgn === inputs.INPUT_PGN) {
+        for (const observation of alarmTracker.observeInput(frame)) publishAlarmObservation(observation)
+      }
     }
     sourcePicker.learn(frame)
     observeModeCommand(frame)
