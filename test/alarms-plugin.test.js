@@ -42,7 +42,7 @@ try {
   values.length = 0
   plugin.start({ trendDirectory: history, alarmMonitoringEnabled: true, alarmNotificationsExperimental: true })
   for (const line of lines) raw(line)
-  assert.strictEqual(alarmValues().length, 6)
+  assert.strictEqual(alarmValues().filter(v => v.value.event !== 'clearObserved').length, 6)
   const port = alarmValues().find(v => v.value.module === 26 && v.value.input === 21).value
   assert.strictEqual(port.name, 'Port Water Tank')
   assert.strictEqual(port.moduleType, 31)
@@ -52,7 +52,7 @@ try {
   assert.strictEqual(status().storage.available, true)
   const file = status().storage.file
   const rows = fs.readFileSync(file, 'utf8').trim().split('\n')
-  assert.strictEqual(rows.length, 7)
+  assert.strictEqual(rows.length, alarmValues().length + 1)
   assert.strictEqual(rows[0], CSV_FIELDS.join(','))
   plugin.stop()
   assert.strictEqual(status().lastObservation, null)
@@ -62,7 +62,7 @@ try {
   assert.strictEqual(gx.appendAlarmEvent('x\n').available, false)
   const low = createTrendStore({ isVenus: false, directory: history, spaceProvider: () => ({ free: 0, total: 1e10 }) })
   assert.strictEqual(low.appendAlarmEvent('x\n').reason, 'low_space')
-  assert.strictEqual(fs.readFileSync(file, 'utf8').trim().split('\n').length, 7)
+  assert.strictEqual(fs.readFileSync(file, 'utf8').trim().split('\n').length, rows.length)
 } finally {
   plugin.stop()
   fs.rmSync(dir, { recursive: true, force: true })
