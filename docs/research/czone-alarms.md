@@ -1,0 +1,46 @@
+# Passive CZone alarm monitoring
+
+## Scope and acceptance criteria
+
+CZone is authoritative for alarm generation, severity, acknowledgement and clearance. This feature observes native traffic only; it must not send alarm commands or independently evaluate thresholds. No new runtime dependencies. Preserve Venus OS/Cerbo GX compatibility, existing circuit monitoring and control. Use existing ZCF model and circuit-name expansion/normalisation, not a parallel naming scheme. Publish under notifications.czone using resolved names, distinguishing conditions when necessary; retain raw identifiers internally. CSV event history should reuse applicable existing storage, retention and free-space protections; logging failures must not interrupt live monitoring. Defer UI placement/history views until detection is validated. Node-RED/boat-assistant and non-CZone alarms are separate workstreams.
+
+## Reference implementations
+
+- https://canboat.github.io/canboat/canboat
+- https://github.com/negrusti/esp32-czone
+- https://github.com/dirkwa/czone-spec
+
+Review actual implementations and licences before reuse. Record independently validated protocol findings and submit separate upstream CANboat changes where appropriate. Avoid publishing full vessel configuration or unrelated capture traffic.
+
+## SugarShack observations (2026-12-08)
+
+The following are research notes from the reported display observations and CAN capture analysis, not a complete protocol specification. All payloads below are PGN 65295.
+
+| Source | Payload | Observation |
+|---|---|---|
+| 3 | 27 99 16 11 09 00 01 FF | Critical, On - Stbd Gway Bilge Pump Float SW |
+| 3 | 27 99 16 11 09 00 11 FF | Physical float clearance, no manual ack |
+| 6 | 27 99 1A 15 09 00 03 FF | Standard, Low Level - Port Water Tank |
+| 6 | 27 99 1A 15 09 00 13 FF | Observed after acknowledgement |
+| 6 | 27 99 1A 16 09 00 04 FF | Warning - Stbd Water Tank |
+| 42 | 27 99 1A 16 09 00 34 40 | Observed acknowledgement request |
+| 6 | 27 99 1A 16 09 00 14 FF | Response 7 ms later |
+| 42 | 27 99 00 80 02 40 34 01 | Candidate missing control panel acknowledgement; unresolved |
+
+Bilge capture contains two raise/clear cycles, with repeated active messages. Tank acknowledgement capture contains a request/response pair; underlying tank condition persists. Do not infer physical clearance solely from bit 0x10: it occurs after both clearance and acknowledgement. Preserve ambiguity rather than invent a state. Low nibble values 1=Critical, 3=Standard, 4=Warning are supported by display observations; 0x20 correlates with acknowledgement request. Bytes 3/4 match ZCF module/input for observed input alarms (22/17 and 26/21,22); NMEA source addresses are distinct. Device names reported on display: COI 06 Stbd Engine Room and COI 05 STBD AFT Under Fridge. Other field meanings require verification. PGN 65308 correlated with float state; supporting status is not an independent alarm generator.
+
+Investigate PGNs 65282, 65299, 130820 and 65308 alongside 65295; verify applicability against reference definitions and captures. Prefer passive observation of text exchanges.
+
+## Implementation checklist
+
+- [ ] Inspect current plugin receive pipeline, naming utilities and storage.
+- [ ] Verify raw PGN availability and reference decoder semantics.
+- [ ] Implement passive decoder and ZCF resolver with unknown fallback.
+- [ ] Add lifecycle tracking, deduplication and notification publishing.
+- [ ] Add dependency-free CSV history and storage-failure handling.
+- [ ] Add isolated regression frames for both capture sequences and run full suite.
+- [ ] Validate live on SugarShack and verify GX compatibility.
+- [ ] Review appropriate web UI placement after detection works.
+- [ ] Prepare separate CANboat contributions for verified new findings.
+
+No runtime code is introduced by this initial research document.
