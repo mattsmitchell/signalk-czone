@@ -44,3 +44,9 @@ Investigate PGNs 65282, 65299, 130820 and 65308 alongside 65295; verify applicab
 - [ ] Prepare separate CANboat contributions for verified new findings.
 
 No runtime code is introduced by this initial research document.
+
+## Additional native display history (reported 2026-12-08)
+
+Historical display examples include input On, water/fuel Low Level, output Over Current and Blown Fuse, and integrated Mastervolt DC low voltage. One output can have multiple alarm conditions, so preserve alarm type in identity and do not assume every PGN 65295 device/channel pair denotes a signal input. The native display also exposes Critical, Important, Standard and Warning categories; the raw code for Important is not yet validated here. The selected historical bilge entry shows Enabled 11:16:25, ACK/D 11:16:47 and Disabled 11:17:21 as separate times. These are display observations, not correlated CAN frames; do not derive wire encodings or precise severity for the historical examples from icon colours.
+
+Initial experimental integration is opt-in and exposes electrical.czone.alarms.lastObservation and GET /alarms/status for diagnostics. These are not definitive notifications; native lifecycle ambiguity remains. The final namespace is notifications.czone. CSV logging and UI are outstanding.
