@@ -120,6 +120,7 @@ module.exports = function (app) {
   let settings = {}
   let mapping = null
   let alarmTracker = null
+  let alarmNotifications = alarms.createNotifications()
   let lastAlarmObservation = null
   let alarmStore = null
   let alarmStorageStatus = null
@@ -1175,13 +1176,11 @@ module.exports = function (app) {
 
   function publishAlarmObservation (observation) {
     lastAlarmObservation = { ...observation, observedAt: new Date().toISOString() }
+    publishDelta('electrical.czone.alarms.lastObservation', lastAlarmObservation)
+    const note = alarmNotifications.observe(lastAlarmObservation)
+    if (note && settings.alarmNotificationsExperimental === true) publishDelta(note.path, note.value)
     if (alarmStore) {
       alarmStorageStatus = alarmStore.appendAlarmEvent(alarms.csvRow(lastAlarmObservation), Date.now(), alarms.CSV_FIELDS.join(',') + '\n')
-    }
-    publishDelta('electrical.czone.alarms.lastObservation', lastAlarmObservation)
-    if (settings.alarmNotificationsExperimental === true) {
-      const note = alarms.notification(observation)
-      if (note) publishDelta(note.path, note.value)
     }
     log(`CZone alarm ${observation.event}: ${observation.name || observation.key} (${observation.severity}) ${observation.raw}`)
   }
@@ -1612,9 +1611,9 @@ module.exports = function (app) {
         },
         alarmNotificationsExperimental: {
           type: 'boolean',
-          title: 'Experimental named CZone notifications (active observations only)',
+          title: 'Experimental named CZone notifications',
           default: false,
-          description: 'Requires passive alarm monitoring. Notifications may remain active after CZone clears them until lifecycle decoding is validated. Do not use as an authoritative alarm list.'
+          description: 'Requires passive alarm monitoring. Confirmed COI switch clearances return notifications to normal. Other alarm types may remain active until their clearance is understood. Do not use as an authoritative alarm list.'
         },
         alarmHistoryEnabled: {
           type: 'boolean',
@@ -1787,6 +1786,7 @@ module.exports = function (app) {
       monitorFastPacket = null
       if (alarmTracker) alarmTracker.clear()
       alarmTracker = null
+      alarmNotifications = alarms.createNotifications()
       lastAlarmObservation = null
       alarmStore = null
       alarmStorageStatus = null
@@ -1819,7 +1819,7 @@ module.exports = function (app) {
     },
 
     registerWithRouter: router => {
-      router.get('/alarms/status', (_req, res) => res.json({ enabled: settings.alarmMonitoringEnabled === true, lastObservation: lastAlarmObservation, storage: alarmStorageStatus, candump: alarmCandump ? alarmCandump.status() : null }))
+      router.get('/alarms/status', (_req, res) => res.json({ enabled: settings.alarmMonitoringEnabled === true, lastObservation: lastAlarmObservation, active: alarmNotifications.active(), storage: alarmStorageStatus, candump: alarmCandump ? alarmCandump.status() : null }))
       router.get('/inputs', (_req, res) => {
         res.json({
           inputs: switchInputs.map(i => ({
