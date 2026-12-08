@@ -47,7 +47,7 @@ try {
   assert.strictEqual(port.name, 'Port Water Tank')
   assert.strictEqual(port.moduleType, 31)
   assert(values.some(v => v.path === 'notifications.czone.Port_Water_Tank' && v.value.state === 'alert'))
-  assert(!values.some(v => v.path.startsWith('notifications.czone.') && v.value.state === 'normal'))
+  assert(!values.some(v => v.path === 'notifications.czone.Port_Water_Tank' && v.value.state === 'normal'))
   assert.strictEqual(sent.length, 0)
   assert.strictEqual(status().storage.available, true)
   const file = status().storage.file
@@ -69,17 +69,21 @@ try {
     return child
   }
   values.length = 0
-  plugin.start({ trendDirectory: history, alarmMonitoringEnabled: true, alarmHistoryEnabled: false })
+  plugin.start({ trendDirectory: history, alarmMonitoringEnabled: true, alarmHistoryEnabled: false, alarmNotificationsExperimental: true })
   assert(child)
   child.emit('spawn')
   const direct = (stamp, id, bytes) => child.stdout.emit('data', Buffer.from('(' + stamp + ') vecan0 ' + id + ' [8] ' + bytes + '\n'))
   direct('1796704624.242150', '1CFF0F05', '27 99 18 11 09 00 01 FF')
+  direct('1796704624.247150', '1CFF1C05', '27 99 18 03 08 00 00 00')
   direct('1796704629.252586', '1CFF0F05', '27 99 18 11 09 00 01 FF')
   raw('2026-12-08T04:37:12.000Z R 1CFF0F05 27 99 18 11 09 00 11 FF')
   direct('1796704633.352785', '1CFF0F05', '27 99 18 11 09 00 11 FF')
-  assert.deepStrictEqual(alarmValues().map(v => v.value.event), ['activeObserved', 'stateFlagSet'])
+  direct('1796704633.357785', '1CFF1C05', '27 99 18 03 00 00 00 00')
+  assert.deepStrictEqual(alarmValues().map(v => v.value.event), ['activeObserved', 'stateFlagSet', 'clearObserved'])
+  assert.deepStrictEqual(values.filter(v => v.path === 'notifications.czone.Port_Gway_Bilge_Pump_Float_SW').map(v => v.value.state), ['alarm', 'normal'])
+  assert.strictEqual(status().active.length, 0)
   assert.strictEqual(alarmValues()[0].value.timestamp, new Date(1796704624242).toISOString())
-  assert.strictEqual(status().candump.lines, 3)
+  assert.strictEqual(status().candump.lines, 5)
   assert.strictEqual(sent.length, 0)
   plugin.stop()
   delete app._czoneSpawn
