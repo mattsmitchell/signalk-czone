@@ -511,6 +511,31 @@ var signalk_czone = (function () {
       ),
 
       React.createElement('div', { style: { marginBottom: 14, padding: 12, border: '1px solid #ccc', borderRadius: 6 } },
+        React.createElement('strong', null, 'CZone alarms (experimental)'),
+        React.createElement('div', { style: { marginTop: 6, fontSize: 12 } }, 'Passively observes native CZone alarms. No alarm-related commands are sent to the network. Off by default.'),
+        React.createElement('div', { style: { marginTop: 9 } },
+          React.createElement('label', null,
+            React.createElement('input', { type: 'checkbox', checked: configuration.alarmMonitoringEnabled === true, disabled: busy, onChange: function (e) { persist({ alarmMonitoringEnabled: e.target.checked }) } }),
+            ' Enable passive CZone alarm monitoring'
+          )
+        ),
+        React.createElement('div', { style: { marginTop: 9 } },
+          React.createElement('label', null,
+            React.createElement('input', { type: 'checkbox', checked: configuration.alarmHistoryEnabled !== false, disabled: busy || configuration.alarmMonitoringEnabled !== true, onChange: function (e) { persist({ alarmHistoryEnabled: e.target.checked }) } }),
+            ' Record CZone alarm observations to CSV'
+          )
+        ),
+        React.createElement('div', { style: { marginTop: 6, fontSize: 12 } }, 'Uses the trend storage location below, even when trend recording is off. On a GX, alarm history requires mounted removable storage and sufficient free space.'),
+        React.createElement('div', { style: { marginTop: 9 } },
+          React.createElement('label', null,
+            React.createElement('input', { type: 'checkbox', checked: configuration.alarmNotificationsExperimental === true, disabled: busy || configuration.alarmMonitoringEnabled !== true, onChange: function (e) { persist({ alarmNotificationsExperimental: e.target.checked }) } }),
+            ' Publish experimental named Signal K notifications'
+          )
+        ),
+        React.createElement('div', { style: { marginTop: 6, fontSize: 12 } }, 'Leave notifications off for initial testing. Active observations may remain active after native clearance; this is not yet an authoritative alarm list.')
+      ),
+
+      React.createElement('div', { style: { marginBottom: 14, padding: 12, border: '1px solid #ccc', borderRadius: 6 } },
         React.createElement('strong', null, 'Trends'),
         React.createElement('div', { style: { marginTop: 6, fontSize: 12 } }, 'Off by default. Stores each circuit\'s current and every monitored value, at the rate set below, as plain CSV files, for the trend charts in the webapp (the arrow at the end of a circuit row, or a value on the Monitoring tab). Not needed if the data already goes to a database such as InfluxDB.'),
         React.createElement('div', { style: { marginTop: 9 } },
