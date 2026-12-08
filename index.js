@@ -1611,7 +1611,7 @@ module.exports = function (app) {
         },
         alarmNotificationsExperimental: {
           type: 'boolean',
-          title: 'Experimental named CZone notifications',
+          title: 'Named CZone notifications',
           default: false,
           description: 'Requires passive alarm monitoring. Native acknowledgements and confirmed COI switch clearances return notifications to normal. Other alarm types may remain active until their clearance is understood. Do not use as an authoritative alarm list.'
         },
@@ -1623,9 +1623,9 @@ module.exports = function (app) {
         },
         alarmMonitoringEnabled: {
           type: 'boolean',
-          title: 'Experimental passive CZone alarm monitoring',
+          title: 'Passive CZone alarm monitoring',
           default: false,
-          description: 'Observe native CZone alarm frames without sending commands. Publishes diagnostic observations and optional experimental notifications until lifecycle decoding is validated.'
+          description: 'Observe native CZone alarm frames without sending commands. Publishes diagnostic observations and optional named Signal K notifications.'
         },
         monitoringEnabled: {
           type: 'boolean',
@@ -1819,6 +1819,10 @@ module.exports = function (app) {
     },
 
     registerWithRouter: router => {
+      router.get('/alarms/history', (req, res) => {
+        const query = req.query || {}
+        res.json(alarmStore ? alarmStore.readAlarmHistory(query.month, query.offset, query.limit) : { available: false, reason: 'history_disabled', months: [], rows: [] })
+      })
       router.get('/alarms/status', (_req, res) => res.json({ enabled: settings.alarmMonitoringEnabled === true, lastObservation: lastAlarmObservation, active: alarmNotifications.active(), storage: alarmStorageStatus, candump: alarmCandump ? alarmCandump.status() : null }))
       router.get('/inputs', (_req, res) => {
         res.json({
