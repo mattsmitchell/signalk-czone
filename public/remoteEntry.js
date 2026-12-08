@@ -532,7 +532,7 @@ var signalk_czone = (function () {
             ' Publish experimental named Signal K notifications'
           )
         ),
-        React.createElement('div', { style: { marginTop: 6, fontSize: 12 } }, 'Leave notifications off for initial testing. Active observations may remain active after native clearance; this is not yet an authoritative alarm list.')
+        React.createElement('div', { style: { marginTop: 6, fontSize: 12 } }, 'Confirmed COI switch clearances return notifications to normal. Acknowledgement does not clear an alarm. Other alarm types may remain active; this is not yet an authoritative alarm list.')
       ),
 
       React.createElement('div', { style: { marginBottom: 14, padding: 12, border: '1px solid #ccc', borderRadius: 6 } },
