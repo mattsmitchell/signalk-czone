@@ -57,3 +57,37 @@ assert.deepStrictEqual(tank.events, [
 ])
 assert(tank.inputs.every(v => v[1] === false))
 console.log('CZone recorded alarm replay tests passed')
+
+// Actual CANView capture lacks the display's ACK frame; the Cerbo CSV
+// separately records it 17 ms before the COI response. Test both variants.
+const mapping = {
+  modules: [{ module: 24, type: 31, name: 'COI 01 Port Engine Room' }],
+  signalInputs: { inputs: [{ module: 24, input: 17, type: 'switch', wiring: 'switchToNeg', name: 'Port Gway Bilge Pump Float SW' }] }
+}
+const portLines = fs.readFileSync(path.join(__dirname, 'fixtures/alarms/sugarshack-port-bilge-ack.txt'), 'utf8').trim().split(/\r?\n/)
+function portReplay (includeCerboAck) {
+  const tracker = createAlarmTracker(mapping)
+  const events = []
+  const realNow = Date.now
+  const handle = frame => {
+    Date.now = () => Date.parse(frame.timestamp)
+    const observations = frame.pgn === 65308 ? tracker.observeInput(frame) : [tracker.observe(frame)]
+    for (const e of observations) if (e && e.module === 24) events.push(e.event)
+  }
+  try {
+    for (const line of portLines) {
+      const frame = parseRawLine(line)
+      assert(frame)
+      if (includeCerboAck && frame.pgn === 65295 && Date.parse(frame.timestamp) === 34667) {
+        handle(parseRawLine('1970-01-01T00:00:34.650Z R 1CFF0F2A 27 99 18 11 09 00 31 00'))
+      }
+      handle(frame)
+    }
+  } finally { Date.now = realNow }
+  return events
+}
+assert.deepStrictEqual(portReplay(false), ['activeObserved', 'stateFlagSet', 'clearObserved', 'activeObserved', 'stateFlagSet', 'clearObserved'])
+assert.deepStrictEqual(portReplay(true), ['activeObserved', 'ackRequest', 'ackObserved', 'clearObserved', 'activeObserved', 'stateFlagSet', 'clearObserved'])
+const inputOnly = createAlarmTracker(mapping)
+assert.deepStrictEqual(inputOnly.observeInput(parseRawLine('1970-01-01T00:00:00.000Z R 1CFF1C05 27 99 18 03 08 00 00 00')), [])
+assert.deepStrictEqual(inputOnly.observeInput(parseRawLine('1970-01-01T00:00:01.000Z R 1CFF1C05 27 99 18 03 00 00 00 00')), [])
