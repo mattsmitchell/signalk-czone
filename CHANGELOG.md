@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0-beta.28
+
+- Decode Control X Plus paged PGN 65301 virtual-signal status alongside the existing SugarShack bitmap format, with per-page isolation and module matching (#51).
+- Keep direct-IP Shelly-bridged circuits in the GX switch pane while excluding duplicate Victron-output bridges.
+- Publish Shelly circuit current and power from existing status polls, record both in trends, and display metered power with current alongside it. GX labels use watts for voltage-identified AC loads and amps for DC loads.
+- Add circuit-power trend candidates and plot summarised on/off bucket maxima so brief transitions remain visible. Refresh open trends when returning to the browser tab.
+
+
 ## 0.3.0-beta.27
 
 - Publish every valid CZone monitoring observation to Signal K, including unchanged values, to preserve measurement cadence for time-series logging and battery monitoring.
