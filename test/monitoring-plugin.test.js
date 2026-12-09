@@ -85,6 +85,14 @@ const M = 'electrical.czone.monitoring.'
     assert.strictEqual(p[`${M}House_Battery.current`], -12.5)
     assert.strictEqual(p[`${M}House_Battery.power`], -165)
     assert(!(`${M}House_Battery.temperature` in p), 'no temperature: "not available" is not a reading')
+    // Identical measurements are new observations, not unchanged switch states.
+    t.raw(0x1F214, 0x22, '00 28 05 83 FF FF FF 01')
+    p = t.published()
+    assert.strictEqual(p[`${M}House_Battery.voltage`], 13.2, 'repeat voltage is published')
+    assert.strictEqual(p[`${M}House_Battery.current`], -12.5, 'repeat current is published')
+    assert.strictEqual(p[`${M}House_Battery.power`], -165, 'repeat power is published')
+    assert(!(`${M}House_Battery.temperature` in p), 'unavailable temperature remains unpublished')
+    assert.deepStrictEqual(t.published(), {}, 'no synthetic updates without another frame')
     // Solar (instance 1): 13.60 V, 8.0 A = 108.8 W.
     t.raw(0x1F214, 0x23, '01 50 05 50 00 FF FF 02')
     assert.strictEqual(t.published()[`${M}Solar.power`], 108.8)
