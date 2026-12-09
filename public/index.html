@@ -123,6 +123,9 @@
     .mon-val.stale small { color:#ffb84d; }
     .temp-chip { display:inline-block; margin-left:8px; padding:1px 7px; border-radius:9px; border:1px solid rgba(24,213,232,.35); background:rgba(24,213,232,.08); color:var(--cyan); font:inherit; font-size:11px; font-weight:600; vertical-align:1px; }
     button.temp-chip { cursor:pointer; }
+    .meter-chip { display:inline-block; margin-left:8px; padding:1px 7px; border-radius:9px; border:1px solid rgba(74,222,128,.35); background:rgba(74,222,128,.08); color:#4ade80; font:inherit; font-size:11px; font-weight:600; vertical-align:1px; }
+    button.meter-chip { cursor:pointer; }
+    .meter-chip:empty { display:none; }
     @media (max-width: 600px) {
       .mon-row { padding-left:15px; }
       .mon-row .circuit-name { flex:1 1 0; }
@@ -547,7 +550,7 @@
     Lighting:'bulb', Navigation:'compass', Pumps:'drop', 'Bilge Pumps':'drop', Power:'bolt', Entertainment:'music', 'Fans/Ventilation':'fan', Electronics:'chip', Climate:'snow', Refrigeration:'snow',
     Communications:'phone', 'Vessel Critical':'warn', 'Indicators and Alarms':'warn', '24-Hour Circuits':'clock', Accessories:'plus', 'Engine Management':'gear', 'Vessel Management':'gear',
     'Propulsion Management':'fan', 'House/Habitat':'house', Appliances:'appliance', 'Deck Equipment':'anchor',
-    Batteries:'battery', Solar:'sun', Alternators:'gear', Converters:'swap', 'Wind Generators':'fan', 'AC Power':'ac', Tanks:'tank', Temperatures:'temp', Environment:'cloud', 'Circuit current':'bolt', Inputs:'toggle' };
+    Batteries:'battery', Solar:'sun', Alternators:'gear', Converters:'swap', 'Wind Generators':'fan', 'AC Power':'ac', Tanks:'tank', Temperatures:'temp', Environment:'cloud', 'Circuit current':'bolt', 'Circuit power':'bolt', Inputs:'toggle' };
   const mfdIcon = key => `<svg class="ico" viewBox="0 0 24 24">${MFD_ICONS[MFD_ICON_FOR[key]] || MFD_ICONS.dot}</svg>`;
   // The Monitoring tab's data (GET /monitoring/live).
   let monitor = { items: [], temperatures: {}, trendsEnabled: false };
@@ -572,9 +575,35 @@
   const stateOf = c => c.state && c.state.state === 'ON';
   const percentOf = c => c.state && Number.isFinite(c.state.percent) ? c.state.percent : null;
   const currentOf = c => c.state && Number.isFinite(c.state.current) ? c.state.current : null;
+  const powerOf = c => c.state && Number.isFinite(c.state.power) ? c.state.power : null;
   const currentLabel = c => {
     const current = currentOf(c);
     return current != null && current > 0 ? `${current.toFixed(1)} A` : null;
+  };
+  // The ON/OFF button carries the headline electrical figure: watts for a
+  // metered (AC) load, amps for a plain CZone (DC) load — as DC circuits have
+  // always shown.
+  const buttonLabel = c => {
+    const p = powerOf(c);
+    if (p != null && p > 0) return `${Math.round(p)} W`;
+    return currentLabel(c);
+  };
+  // For a metered circuit the button shows watts, so amps sits in a chip beside
+  // the name (like the temperature chip). A plain DC load already shows amps on
+  // the button, so it gets no chip.
+  const ampsChip = c => {
+    const p = powerOf(c), a = currentOf(c);
+    return (p != null && p > 0 && a != null && a > 0) ? `${a.toFixed(1)} A` : '';
+  };
+  // A current/power reading is high-frequency telemetry: patch the button and
+  // the name chip in place instead of rebuilding the whole circuit list.
+  const refreshMeter = c => {
+    const on = stateOf(c);
+    const toggle = document.querySelector(`[data-circuit-slug="${CSS.escape(c.slug)}"]`);
+    const pend = pending.get(nameKey(c));
+    if (toggle && !(pend && pend.kind === 'state')) toggle.textContent = on ? (buttonLabel(c) || 'ON') : 'OFF';
+    const chip = document.querySelector(`[data-meter-slug="${CSS.escape(c.slug)}"]`);
+    if (chip) chip.textContent = (on && ampsChip(c)) || '';
   };
   const categoryData = c => c.categories || { master: [], sub: [], userDefined: [] };
   const isFavorite = c => !hiddenFavorites.has(nameKey(c)) && (favorites.has(nameKey(c)) || (categoryData(c).master || []).includes('Favorites'));
@@ -651,6 +680,17 @@
     return monitor.trendsEnabled
       ? `<button type="button" class="temp-chip" title="${esc(t.name)} trend" onclick="event.stopPropagation();openSeries('${encodeURIComponent(t.path)}','${encodeURIComponent(t.name)}','temperature')">${text}</button>`
       : `<span class="temp-chip" title="${esc(t.name)}">${text}</span>`;
+  }
+  // Amps beside the name for a metered circuit (the button shows its watts),
+  // the way temperature sits there. The element is always emitted (empty =
+  // hidden by CSS) so a high-frequency reading can patch its text in place
+  // without a full re-render.
+  function meterChip(c) {
+    const text = (stateOf(c) && ampsChip(c)) || '';
+    const attr = `class="meter-chip" data-meter-slug="${esc(c.slug)}"`;
+    return status.trendsEnabled === true
+      ? `<button type="button" ${attr} title="${esc(c.name)} current trend" onclick="event.stopPropagation();openCircuitCurrent('${encodeURIComponent(c.slug)}')">${text}</button>`
+      : `<span ${attr}>${text}</span>`;
   }
 
   const MONITOR_GROUPS = ['Batteries','Solar','Alternators','Converters','Wind Generators','DC','AC Power','Tanks','Temperatures','Environment','Inputs'];
@@ -749,14 +789,14 @@
   }
 
   function circuitRow(c) {
-    const on = stateOf(c), pct = percentOf(c), current = currentLabel(c), dim = !!(c.capabilities && c.capabilities.dimmer), fav = isFavorite(c);
+    const on = stateOf(c), pct = percentOf(c), dim = !!(c.capabilities && c.capabilities.dimmer), fav = isFavorite(c);
     const p = pending.get(nameKey(c));
     const cats = subCategoryList(c).slice(0,3).map(x => `<span class="tag cat" role="img" tabindex="0" style="--cat:${color(x)}" title="${esc(x)}" aria-label="${esc(x)} category">${icon(x)}</span>`).join('');
     const disabled = p && p.kind === 'state';
-    const toggle = `<button type="button" class="toggle ${on?'on':'off'} ${disabled?'pending':''}" data-circuit-slug="${esc(c.slug)}" ${disabled?'disabled':''} aria-busy="${disabled?'true':'false'}" aria-label="Turn ${on?'off':'on'} ${esc(c.name)}" onclick="toggleCircuit('${encodeURIComponent(c.name)}',${!on})">${disabled?'Sending…':(on && current ? current : (on?'ON':'OFF'))}</button>`;
+    const toggle = `<button type="button" class="toggle ${on?'on':'off'} ${disabled?'pending':''}" data-circuit-slug="${esc(c.slug)}" ${disabled?'disabled':''} aria-busy="${disabled?'true':'false'}" aria-label="Turn ${on?'off':'on'} ${esc(c.name)}" onclick="toggleCircuit('${encodeURIComponent(c.name)}',${!on})">${disabled?'Sending…':(on && buttonLabel(c) ? buttonLabel(c) : (on?'ON':'OFF'))}</button>`;
     const control = dim ? `<div class="control"><div class="range-wrap"><input aria-label="${esc(c.name)} brightness" type="range" min="1" max="100" value="${Math.max(1,Math.round(pct == null ? 100 : pct))}" oninput="previewPercent(this)" onchange="setLevel('${encodeURIComponent(c.name)}',this.value)"><span class="percent">${pct == null ? '—' : Math.round(pct)+'%'}</span></div>${toggle}</div>` : `<div class="control">${toggle}</div>`;
     const sending = p ? `<span class="sending">Sending…</span>` : '';
-    return `<div class="circuit"><button class="fav ${fav?'on':''}" title="${fav?'Remove from':'Add to'} favorites" onclick="toggleFavorite('${esc(nameKey(c)).replace(/'/g,"\\'")}')">${fav?'★':'☆'}</button><div class="circuit-name"><strong>${esc(c.name)}${askMark(c)}${tempChip(c)}</strong><small>${esc((categoryData(c).master || [])[0] || 'CZone')} · module ${Number(c.module).toString(16).padStart(2,'0').toUpperCase()} / ch ${c.channel}</small></div><div class="tags"><span class="tag">${esc(c.masterCategory || 'CZone')}</span>${cats}</div><div><div class="status ${on?'on':''}"><span class="status-dot"></span>${on?'ON':'OFF'} ${sending}</div>${control}</div>${status.trendsEnabled === true ? `<button type="button" class="arrow" title="Current trend" aria-label="Current trend for ${esc(c.name)}" onclick="openTrend('${encodeURIComponent(c.slug)}')">›</button>` : '<span class="arrow">›</span>'}</div>`;
+    return `<div class="circuit"><button class="fav ${fav?'on':''}" title="${fav?'Remove from':'Add to'} favorites" onclick="toggleFavorite('${esc(nameKey(c)).replace(/'/g,"\\'")}')">${fav?'★':'☆'}</button><div class="circuit-name"><strong>${esc(c.name)}${askMark(c)}${tempChip(c)}${meterChip(c)}</strong><small>${esc((categoryData(c).master || [])[0] || 'CZone')} · module ${Number(c.module).toString(16).padStart(2,'0').toUpperCase()} / ch ${c.channel}</small></div><div class="tags"><span class="tag">${esc(c.masterCategory || 'CZone')}</span>${cats}</div><div><div class="status ${on?'on':''}"><span class="status-dot"></span>${on?'ON':'OFF'} ${sending}</div>${control}</div>${status.trendsEnabled === true ? `<button type="button" class="arrow" title="Current trend" aria-label="Current trend for ${esc(c.name)}" onclick="openTrend('${encodeURIComponent(c.slug)}')">›</button>` : '<span class="arrow">›</span>'}</div>`;
   }
 
   function previewPercent(el) { const out=el.parentElement.querySelector('.percent'); out.textContent=el.value+'%'; }
@@ -861,24 +901,20 @@
       }
       return false;
     }
-    const m = /^electrical\.czone\.([^\.]+)\.(switch\.(?:state|brightness)|current)$/.exec(path || '');
+    const m = /^electrical\.czone\.([^\.]+)\.(switch\.(?:state|brightness)|current|power)$/.exec(path || '');
     if (!m) return false;
     const c = circuitBySlug(m[1]);
     if (!c) { console.debug('[CZone WS] unmatched circuit path', path, value); return false; }
     c.state = c.state || {};
     const sourceLabel = source && (source.label || source.type || source.src) ? JSON.stringify(source) : 'none';
-    if (m[2] === 'current') {
+    if (m[2] === 'current' || m[2] === 'power') {
       const observed = Number(value);
-      if (!Number.isFinite(observed)) { console.debug('[CZone WS] invalid current', c.name, value); return false; }
-      c.state.current = observed;
-      // Current is high-frequency telemetry. Store every observation, but update
-      // only the existing control instead of rebuilding the whole navigation and
-      // circuit list for every packet.
-      const toggle = document.querySelector(`[data-circuit-slug="${CSS.escape(c.slug)}"]`);
-      const p = pending.get(nameKey(c));
-      if (toggle && !(p && p.kind === 'state')) {
-        toggle.textContent = c.state.state === 'ON' && observed > 0 ? `${observed.toFixed(1)} A` : (c.state.state === 'ON' ? 'ON' : 'OFF');
-      }
+      if (!Number.isFinite(observed)) { console.debug('[CZone WS] invalid ' + m[2], c.name, value); return false; }
+      c.state[m[2]] = observed;
+      // Current/power are high-frequency telemetry. Store every observation, but
+      // patch the button and name chip in place instead of rebuilding the whole
+      // navigation and circuit list for every packet.
+      refreshMeter(c);
       return false;
     }
     if (m[2] === 'switch.state') {
@@ -1239,6 +1275,15 @@
   };
   window.openTrend = slug => {
     const c = circuitBySlug(decodeURIComponent(slug)); if (!c) return;
+    // A metered circuit (Shelly) leads with power; a plain CZone load, current.
+    const hasPower = c.state && Number.isFinite(c.state.power);
+    showTrend(hasPower
+      ? { path: `electrical.czone.${c.slug}.power`, title: c.name.trim(), r: READING.power }
+      : { path: trendPath(c), title: c.name.trim(), r: READING.current });
+  };
+  // The amps chip opens the current trend (the button/arrow open power).
+  window.openCircuitCurrent = slug => {
+    const c = circuitBySlug(decodeURIComponent(slug)); if (!c) return;
     showTrend({ path: trendPath(c), title: c.name.trim(), r: READING.current });
   };
   window.closeTrend = () => {
@@ -1334,7 +1379,10 @@
         out.push({ group:item.group, path:r.path, title:item.name, r:readingFor(item, r.field) });
       }
     }
-    for (const c of circuits) out.push({ group:'Circuit current', path:trendPath(c), title:c.name.trim(), r:READING.current });
+    for (const c of circuits) {
+      out.push({ group:'Circuit current', path:trendPath(c), title:c.name.trim(), r:READING.current });
+      if (c.state && Number.isFinite(c.state.power)) out.push({ group:'Circuit power', path:`electrical.czone.${c.slug}.power`, title:c.name.trim(), r:READING.power });
+    }
     return out;
   }
   window.trendPickerList = () => {
@@ -1342,8 +1390,9 @@
     const have = trend.list.map(s => s.path);
     const all = trendCandidates().filter(c => have.indexOf(c.path) < 0 && (!q || `${c.title} ${c.r.label} ${c.group}`.toLowerCase().indexOf(q) >= 0));
     trend.pickShown = all;
-    const groups = MONITOR_GROUPS.concat(['Circuit current']);
-    all.forEach(c => { if (groups.indexOf(c.group) < 0) groups.splice(groups.length - 1, 0, c.group); });
+    const CIRCUIT_GROUPS = ['Circuit current', 'Circuit power'];
+    const groups = MONITOR_GROUPS.concat(CIRCUIT_GROUPS);
+    all.forEach(c => { if (groups.indexOf(c.group) < 0) groups.splice(groups.length - CIRCUIT_GROUPS.length, 0, c.group); });
     const html = groups.map(g => {
       const rows = all.map((c, i) => [c, i]).filter(([c]) => c.group === g)
         .map(([c, i]) => `<button type="button" onclick="addTrendSeries(${i})"><span>${esc(c.title)}</span><small>${esc(c.r.label)}${c.r.unit ? ' · ' + esc(c.r.unit) : ''}</small></button>`).join('');
@@ -1549,6 +1598,12 @@
 
   const trendLow = p => p[2] === null ? p[1] : p[2];
   const trendHigh = p => p[3] === null ? p[1] : p[3];
+  // The value to plot as the line. An on/off input uses the bucket's max, not
+  // its time-average: on a summarised (multi-day) range a brief open then draws
+  // fully to ON instead of a short spike at its duty cycle. Raw samples are
+  // unaffected (max of a raw point is the point). The duty cycle stays in the
+  // "Time on" tile and the tooltip.
+  const trendPlot = (s, p) => s.r.onOff ? trendHigh(p) : p[1];
 
   function trendStats() {
     const d = trend.data, el = trendEl('trendStats');
@@ -1672,7 +1727,7 @@
         for (let i = g.length - 1; i >= 0; i--) ctx.lineTo(X(g[i][0]), Y(trendLow(g[i])));
         ctx.fillStyle = `rgba(${TREND_RGB},.20)`;
       } else {
-        g.forEach((p, i) => i ? ctx.lineTo(X(p[0]), Y(p[1])) : ctx.moveTo(X(p[0]), Y(p[1])));
+        g.forEach((p, i) => i ? ctx.lineTo(X(p[0]), Y(trendPlot(trend.series, p))) : ctx.moveTo(X(p[0]), Y(trendPlot(trend.series, p))));
         ctx.lineTo(X(g[g.length - 1][0]), base); ctx.lineTo(X(g[0][0]), base);
         const grad = ctx.createLinearGradient(0, pad.t, 0, base);
         grad.addColorStop(0, `rgba(${TREND_RGB},.22)`); grad.addColorStop(1, `rgba(${TREND_RGB},0)`);
@@ -1680,7 +1735,7 @@
       }
       ctx.closePath(); ctx.fill();
       ctx.beginPath();
-      g.forEach((p, i) => i ? ctx.lineTo(X(p[0]), Y(p[1])) : ctx.moveTo(X(p[0]), Y(p[1])));
+      g.forEach((p, i) => i ? ctx.lineTo(X(p[0]), Y(trendPlot(trend.series, p))) : ctx.moveTo(X(p[0]), Y(trendPlot(trend.series, p))));
       ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.stroke();
     }
     ctx.restore();
@@ -1691,7 +1746,7 @@
       ctx.strokeStyle = 'rgba(237,246,255,.35)'; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(x, pad.t); ctx.lineTo(x, base); ctx.stroke();
       ctx.fillStyle = color; ctx.strokeStyle = '#0b1a2b'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(X(p[0]), Y(p[1]), 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(X(p[0]), Y(trendPlot(trend.series, p)), 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }
   }
 
@@ -1786,7 +1841,7 @@
           ctx.closePath(); ctx.fillStyle = `rgba(${s.rgb},.16)`; ctx.fill();
         }
         ctx.beginPath();
-        g.forEach((p, i) => i ? ctx.lineTo(X(p[0]), Y(p[1])) : ctx.moveTo(X(p[0]), Y(p[1])));
+        g.forEach((p, i) => i ? ctx.lineTo(X(p[0]), Y(trendPlot(s, p))) : ctx.moveTo(X(p[0]), Y(trendPlot(s, p))));
         ctx.strokeStyle = `rgb(${s.rgb})`; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.stroke();
       }
     });
@@ -1800,7 +1855,7 @@
       for (const h of trend.hover.points) {
         const Y = yOf.get(h.s); if (!Y) continue;
         ctx.fillStyle = `rgb(${h.s.rgb})`; ctx.strokeStyle = '#0b1a2b'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(X(h.p[0]), Y(h.p[1]), 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.arc(X(h.p[0]), Y(trendPlot(h.s, h.p)), 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       }
     }
   }
@@ -1860,6 +1915,13 @@
   // the capture phase sees the dialog before the dialog's own handler removes it.
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && trend.open && !document.querySelector('[role="alertdialog"]')) window.closeTrend(); }, true);
   window.addEventListener('resize', () => { if (trend.open) drawTrend(); });
+  // Browsers throttle (or pause) the 60 s auto-refresh timer while the tab is
+  // hidden, so an open trend can be stale when you come back to it. Refetch at
+  // once when the tab becomes visible or regains focus. The data the server
+  // returns is already live (it includes the in-memory buffer), so this just
+  // asks for it — no change to recording and no extra writes on the GX.
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && trend.open) loadTrend(); });
+  window.addEventListener('focus', () => { if (trend.open) loadTrend(); });
 
   function renderModes() {
     const el = document.querySelector('#modes');
@@ -2123,6 +2185,7 @@
     for (const c of circuits) {
       subscribe.push({ path: `electrical.czone.${c.slug}.switch.state`, policy: 'instant' });
       subscribe.push({ path: `electrical.czone.${c.slug}.current`, policy: 'instant' });
+      subscribe.push({ path: `electrical.czone.${c.slug}.power`, policy: 'instant' });
       if (c.capabilities && c.capabilities.dimmer) subscribe.push({ path: `electrical.czone.${c.slug}.switch.brightness`, policy: 'instant' });
     }
     console.debug('[CZone WS] subscribing to', subscribe.length, 'exact circuit paths');

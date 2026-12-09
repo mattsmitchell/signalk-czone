@@ -221,6 +221,13 @@ assert(volts.lo > 50, 'voltage not from zero')
 assert.strictEqual(volts.label(53.1), '53.1', 'labels to the tick step')
 assert.strictEqual(run('trendScale([{ r: READING.voltage, data: [] }], 4)'), null, 'no data, no scale')
 
+// On/off plots the bucket max, not the time-average, so a brief open still
+// reaches ON on a summarised range; raw points and numeric series are unchanged.
+assert.strictEqual(run('trendPlot({ r: READING.state }, [1, 0.2, 0, 1])'), 1, 'on/off summarised uses max, not avg')
+assert.strictEqual(run('trendPlot({ r: READING.state }, [1, 1, null, null])'), 1, 'on/off raw on')
+assert.strictEqual(run('trendPlot({ r: READING.state }, [1, 0, null, null])'), 0, 'on/off raw off')
+assert.strictEqual(run('trendPlot({ r: READING.voltage }, [1, 53.1, 53, 53.3])'), 53.1, 'a numeric series still plots the average')
+
 // Opened from a circuit with the Monitoring tab never loaded: the picker fetches the values.
 run('monitor.items = []')
 run(`showTrend({ path: 'electrical.czone.Nav_Lights.current', title: 'Nav Lights', r: READING.current })`)
