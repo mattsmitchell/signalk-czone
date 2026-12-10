@@ -37,7 +37,7 @@ async function main () {
       const old = mapping.circuits.find(c =>
         Number(c.module) === circuit.module && Number(c.page) === circuit.page && Number(c.slot) === circuit.slot)
       const current = zcf.lookup(mapping, circuit.module, circuit.page, circuit.slot,
-        circuit.module === 0xF8 ? zcf.CURRENT_PGN_AC : zcf.CURRENT_PGN_DC)
+        zcf.isAcModule(circuit.module, circuit.moduleType) ? zcf.CURRENT_PGN_AC : zcf.CURRENT_PGN_DC)
       assert(current, filename + ': current mapping retained for ' + circuit.name)
       if (old.name !== current.name) changes.add(old.name + ' -> ' + current.name)
     }
@@ -59,6 +59,19 @@ async function main () {
   assert(bilgeBuzzer, 'Sel Citron: Bilge Buzzer - Port must be present')
   assert(bilgeBuzzer.subCategories.includes('Indicators and Alarms'), 'Sel Citron: Bilge Buzzer - Port must decode Alarms')
   assert.strictEqual(bilgeBuzzer.zcf.category.unknownSubCategoryBits & 0x00800000, 0)
+
+  // Persevere has two ACOIs (type 10) at 0x1c and 0x38. Their circuits must be
+  // classified as AC current (by module type, not the hardcoded 0xF8 address),
+  // and their AC current must resolve via lookup on the AC PGN.
+  const persevere = await loadCanonicalFixture('Persevere-14.07.25.zcf')
+  assert(persevere.modules.some(m => m.module === 0x1c && m.type === 10), 'Persevere: ACOI 1 at 0x1c type 10')
+  const acoiCircuit = persevere.circuits.find(c => Number(c.module) === 0x1c || Number(c.module) === 0x38)
+  assert(acoiCircuit, 'Persevere: at least one circuit on an ACOI module')
+  assert.strictEqual(acoiCircuit.moduleType, 10, 'Persevere: ACOI circuit carries moduleType 10')
+  assert.strictEqual(zcf.classifyCurrentMapping(acoiCircuit).pgn, zcf.CURRENT_PGN_AC, 'Persevere: ACOI circuit classifies as AC current')
+  const acoiLookup = zcf.lookup(persevere, acoiCircuit.module, acoiCircuit.page, acoiCircuit.slot, zcf.CURRENT_PGN_AC)
+  assert(acoiLookup, 'Persevere: ACOI AC current resolves on the AC PGN')
+  assert.strictEqual(zcf.lookup(persevere, acoiCircuit.module, acoiCircuit.page, acoiCircuit.slot, zcf.CURRENT_PGN_DC), null, 'Persevere: ACOI current is not a DC mapping')
 
   const sugar = await loadCanonicalFixture('SugarShack-20260927-01.zcf')
   for (const [module, name] of [[0x1d, 'B&G PortHelm'], [0x07, 'B&G Screen'], [0x27, 'B&G StbdHelm'], [0xf8, 'ACOI 01 Stbd Aft'], [0x80, 'STBD Helm KeyPad']]) {
