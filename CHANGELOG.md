@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0-beta.29
+
+- Classify AC Output Interface (ACOI, module type 10) circuit current as AC regardless of module address, retaining support for the legacy 0xF8 AC module (#56).
+- Accept PGN 130817 current through the AC-classified mapping with 0.2 A/count scaling, restoring readings for ACOIs at other addresses.
+- Add module-classification and Persevere fixture regression coverage for AC mappings and exclusion from DC current mappings.
+
+
 ## 0.3.0-beta.28
 
 - Decode Control X Plus paged PGN 65301 virtual-signal status alongside the existing SugarShack bitmap format, with per-page isolation and module matching (#51).
