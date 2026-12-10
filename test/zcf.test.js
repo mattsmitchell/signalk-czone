@@ -45,4 +45,17 @@ assert.strictEqual(mapping.currentMappings.length, 2)
 assert.strictEqual(zcf.lookup(mapping, 1, 0, 5, zcf.CURRENT_PGN_DC).name, 'Light 1')
 assert.strictEqual(zcf.lookup(mapping, 0xF8, 0, 0, zcf.CURRENT_PGN_AC).name, 'Water Heater Port')
 
+// An ACOI (module type 10) reports AC current regardless of its address; a
+// CXP (type 54) or OI (type 15) is DC. Classification is by module type, not
+// the hardcoded 0xF8 address.
+assert.strictEqual(zcf.isAcModule(0x40, 10), true, 'ACOI by type')
+assert.strictEqual(zcf.isAcModule(0xF8, null), true, 'legacy fixed AC module')
+assert.strictEqual(zcf.isAcModule(0x01, 54), false, 'CXP is DC')
+assert.strictEqual(zcf.isAcModule(0x02, 15), false, 'OI is DC')
+assert.deepStrictEqual(
+  zcf.classifyCurrentMapping({ module: 0x40, moduleType: 10 }),
+  { pgn: zcf.CURRENT_PGN_AC, scale_A_per_bit: 0.2 },
+  'ACOI circuit classifies as AC current')
+assert.strictEqual(zcf.classifyCurrentMapping({ module: 0x40, moduleType: 54 }).pgn, zcf.CURRENT_PGN_DC, 'non-ACOI stays DC')
+
 console.log('Signal K runtime ZCF compatibility tests passed')

@@ -727,8 +727,11 @@ module.exports = function (app) {
 
   function currentCircuit (module, page, slot, pgn) {
     if (!mapping || !Array.isArray(mapping.circuits)) return null
-    if (pgn === CURRENT_PGN_AC && Number(module) !== 0xF8) return null
     if (pgn === CURRENT_PGN_DC && Number(module) === 0x28) return null
+    // AC current (130817) is accepted for any AC module (the legacy fixed
+    // module 0xF8 or an ACOI, type 10), not a hardcoded address. zcf.lookup
+    // only matches circuits whose current mapping is AC, so Output Interface
+    // modules that also emit 130817 for level telemetry never resolve here.
     return zcf.lookup(mapping, module, page, slot,
       pgn === CURRENT_PGN_CONTROL_X_PLUS ? CURRENT_PGN_DC : pgn)
   }
