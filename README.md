@@ -105,6 +105,14 @@ Only the installed path is stored in plugin configuration; the binary file is no
 
 Signal K plugin routes registered directly with `registerWithRouter()` are admin-only by default, which is appropriate for changing the vessel's CZone configuration.
 
+### User-defined category names
+
+Starting with 0.3.0-beta.30, the plugin reads the configured names of the five User Definable categories directly from the uploaded ZCF. Named categories appear under their actual names in the webapp (for example, `SignalkCategory` or `Telecommunications`); unnamed slots keep the existing `User Definable N` label. Set category names and circuit assignments in the CZone Configuration Tool and upload the updated ZCF to Signal K. No separate plugin mapping is needed.
+
+### Mixed-output circuits with virtual switch feedback
+
+A display-controlled circuit combining physical outputs and a single dedicated virtual output can publish its observed boolean `electrical.czone.<Circuit>.switch.state` using PGN 65301, provided it has no existing physical status mapping and the virtual output is unambiguous. Existing physical status mappings, single-output virtual switches and hidden-circuit rules are preserved. A successful PUT means a command was sent, not that the CZone switch has confirmed the change; the observed status is authoritative.
+
 ## Confirm before turning on or off
 
 Some circuits must not go off by a slip of a finger: a freezer, the instruments, or the circuit that powers the Signal K server, the network or the display in use. Other circuits may also need protection against an accidental ON. The ZCF does not say which circuits need either protection, so they are nominated independently in the plugin configuration panel under **Confirm before turning off** and **Confirm before turning on**.
@@ -311,7 +319,7 @@ For installation from a maintainer-provided npm tarball, run `npm install /path/
 
 ### Publishing (maintainers)
 
-Publish `signalk-czone-zcf@0.1.0-beta.2` first. Then run `npm install`, `npm test`, and `npm pack --dry-run` in this repository, verify the runtime files and App Store assets, and run `npm publish --tag latest` after npm authentication.
+Publish `signalk-czone-zcf@0.1.0-beta.4` first. Then run `npm install`, `npm test`, and `npm pack --dry-run` in this repository, verify the runtime files and App Store assets, and run `npm publish --tag latest` after npm authentication.
 
 The package defaults to `latest`, including versions named `-beta.N`. The GitHub publishing workflow runs when `package.json` or the workflow changes on `main`: it tests and packs the release, publishes it if the version is new, and sets and verifies the `latest` tag. If the version already exists, the workflow promotes that existing version without republishing its contents.
 

@@ -140,3 +140,55 @@ assert.deepStrictEqual(
 assert.strictEqual(read('03:25:00.000 R 1CFF1502 27 99 02 A1 02 00 00 00'), null)
 
 console.log('CZone virtual signal status capture and module mapping tests passed')
+
+// Mixed circuit status: use the sole dedicated VS only if it has no existing
+// physical status mapping and has an explicit All Display Interfaces control.
+const zcf = require('../lib/zcf')
+const path = require('path')
+const fs = require('fs')
+const fixture = file => zcf.load(path.join(__dirname, 'fixtures', file))
+const newSugar = fixture('SugarShack-20261220-01.zcf')
+const ssb = newSugar.circuits.find(c => c.name === 'SSB Operation 2')
+assert.strictEqual(ssb.virtual.virtualOnly, false)
+assert.strictEqual(ssb.outputs.length, 9)
+assert.strictEqual(ssb.statusModule, null)
+for (const value of [0, 1]) {
+  for (const selector of [0x9f, 0x80]) {
+    const states = virtual.virtualSignalStates(newSugar, read(frame(0x12, selector, value)))
+    assert.deepStrictEqual(states.map(s => [s.circuit.name, s.enabled]), [['SSB Operation 2', Boolean(value)]])
+  }
+}
+assert.strictEqual(virtual.virtualSignalBit(ssb, 0x12), 0)
+assert.strictEqual(virtual.virtualSignalBit(ssb, 0x14), null)
+const hiddenClaim = { ...circuit('Hidden claimant', 0x12, 32, false) }
+assert.deepStrictEqual(virtual.virtualSignalStates({ circuits: [ssb, hiddenClaim] }, { module: 0x12, bitmap: 1 }), [])
+for (const variant of [
+  { ...ssb, statusModule: 20, statusBit: 13, statusMask: 8192 },
+  { ...ssb, display: { controls: [{ module: 7 }] } },
+  { ...ssb, outputs: [...ssb.outputs, { module: 18, channel: 33, levelRaw: 1000 }] },
+  { ...ssb, outputs: ssb.outputs.map(o => o.channel === 32 ? { ...o, levelRaw: 0 } : o) },
+  { ...ssb, showInCircuitList: false }
+]) assert.strictEqual(virtual.virtualSignalBit(variant, 18), null)
+
+// Check every existing fixture for newly eligible mixed circuits, including
+// both Compass Rose configurations where physical status must win.
+for (const file of fs.readdirSync(path.join(__dirname, 'fixtures')).filter(f =>
+  f.endsWith('.zcf') && f !== 'SugarShack-20261220-01.zcf')) {
+  const mapping = fixture(file)
+  for (const c of mapping.circuits.filter(c => !c.virtual.virtualOnly)) {
+    for (const o of c.virtual.outputs) assert.strictEqual(virtual.virtualSignalBit(c, o.module), null, file + ': ' + c.name)
+  }
+}
+
+// The Pad's module-specific virtual controls must stay hidden and must not
+// generate independent PGN 65301 state, including the watermaker selectors.
+const pad = fixture('The Pad 04.08.26.zcf')
+assert.strictEqual(pad.circuits.filter(c => c.virtual.virtualOnly).length, 11)
+assert(pad.circuits.filter(c => c.virtual.virtualOnly).every(c => c.showInCircuitList === false))
+for (const module of pad.moduleAddresses) {
+  // Eligibility is independent of the actual bitmap values.
+  for (const bitmap of [0, 0xffffffff]) assert.deepStrictEqual(virtual.virtualSignalStates(pad, { module, bitmap }), [])
+  for (let page = 0; page < 8; page++) {
+    for (const bits of [0, 0xff]) assert.deepStrictEqual(virtual.virtualSignalStates(pad, { module, page, bits }), [])
+  }
+}

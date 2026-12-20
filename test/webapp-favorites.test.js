@@ -54,3 +54,22 @@ assert.strictEqual(run('isFavorite(circuits[2])'), true)
 run('circuits[1].categories = {master: ["Favorites"]}')
 assert.strictEqual(run('isFavorite(circuits[1])'), false, 'local removal overrides later ZCF imports')
 console.log('Webapp ZCF and browser favorites tests passed')
+
+// Custom labels are data, not inline JavaScript. Verify click selection even
+// when a configured name contains quotes and HTML-special characters.
+const custom = "Matt's <category>"
+let clicked
+const button = { dataset: { categoryIndex: '0' }, addEventListener: (event, fn) => { assert.strictEqual(event, 'click'); clicked = fn } }
+const categoryPanel = { querySelectorAll: () => [button] }
+let selected
+const categoryContext = vm.createContext({
+  document: { querySelector: () => categoryPanel },
+  category: null, catList: () => [custom], countCat: () => 1,
+  icon: () => '•', color: () => '#4bb5ff', setCategory: name => { selected = name }
+})
+vm.runInContext(section('  const esc =', '  const nameKey =').split('\n')[0] + '\n' +
+  section('  function renderCategories()', '  function currentList()').split('  function currentList()')[0] + '\nrenderCategories()', categoryContext)
+assert(categoryPanel.innerHTML.includes("Matt&#39;s &lt;category&gt;"))
+assert(!categoryPanel.innerHTML.includes('onclick='))
+clicked()
+assert.strictEqual(selected, custom)

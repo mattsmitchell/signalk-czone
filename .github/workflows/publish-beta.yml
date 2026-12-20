@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write
 
 concurrency:
   group: npm-beta-publish
@@ -19,11 +20,12 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
+          package-manager-cache: false
       - name: Validate beta release metadata
         run: |
           node - <<'NODE'
@@ -64,8 +66,6 @@ jobs:
       - name: Publish release to npm
         if: steps.registry.outputs.exists != 'true'
         run: npm publish "$PACKAGE_TARBALL" --access public --tag latest --ignore-scripts
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
       - name: Verify published version
         run: |
           node - <<'NODE'
@@ -90,8 +90,6 @@ jobs:
       # Existing versions are immutable, but their default install tag can move.
       - name: Set default npm release
         run: npm dist-tag add "$(node -p "const p = require('./package.json'); p.name + '@' + p.version")" latest
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
       - name: Verify default npm release
         run: |
           node - <<'NODE'

@@ -642,7 +642,10 @@
     const cats = catList();
     const el = document.querySelector('#categoryNav');
     if (!el) return;
-    el.innerHTML = cats.map(c => `<button class="category-card ${category===c?'active':''}" style="--cat:${color(c)}" onclick="setCategory('${esc(c).replace(/'/g,"\\'")}')"><div class="cat-icon">${icon(c)}</div><div><strong>${esc(c)}</strong><span>${countCat(c)} circuits</span></div></button>`).join('');
+    el.innerHTML = cats.map((c, i) => `<button class="category-card ${category===c?'active':''}" style="--cat:${color(c)}" data-category-index="${i}"><div class="cat-icon">${icon(c)}</div><div><strong>${esc(c)}</strong><span>${countCat(c)} circuits</span></div></button>`).join('');
+    el.querySelectorAll('[data-category-index]').forEach(button => {
+      button.addEventListener('click', () => setCategory(cats[Number(button.dataset.categoryIndex)]));
+    });
   }
 
   function currentList() {

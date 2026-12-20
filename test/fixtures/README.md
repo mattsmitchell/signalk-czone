@@ -18,3 +18,7 @@ meters on their Inputs and Meters tabs:
 - `TestBench-2026-10-01.zcf`: the CZone test bench, 1 October 2026. A Ruuvi
   tag and a Victron temperature sensor as third-party senders, a Victron shunt
   and a Meter Interface's DC and AC meters.
+
+- `SugarShack-20261220-01.zcf`: unmodified December 20 Sugar Shack ZCF for the mixed-output SSB Operation 2 switch and custom category regression; retains all older fixtures.
+
+- `The Pad 04.08.26.zcf`: unmodified August configuration (SHA-256 `e89d77600b54f07d0a339751c2ad4e34346a451fc05afb540a10c8f6c55a2431`); includes COI mixed and internal virtual signals and nine switch inputs. Used with November 15 captured status payloads.

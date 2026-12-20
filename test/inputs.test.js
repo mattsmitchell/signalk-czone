@@ -168,6 +168,36 @@ const P = 'electrical.czone.inputs.'
   t.plugin.stop()
 }
 
+// The Pad: replay the November 15 capture payloads using the real August ZCF.
+{
+  const t = startPlugin('The Pad 04.08.26.zcf')
+  try {
+    assert.strictEqual(t.route().inputs.length, 9)
+    t.send('1CFF1C04 27 99 04 03 08 01 00 00')
+    assert.deepStrictEqual(t.taken(), [
+      [P + 'Grey_Water_Dump_Valve_Open.state', false],
+      [P + 'Grey_Water_Dump_Valve_Close.state', true],
+      [P + 'BMS_Alarm.state', false],
+      [P + 'Watermaker_Running.state', false],
+      [P + 'Watermaker_Stopped.state', true],
+      [P + 'Watermaker_Freshwater_Flush.state', false],
+      [P + 'Watermaker_Fault.state', false]
+    ])
+    t.send('1CFF1C04 27 99 04 04 00 00 00 00')
+    t.send('1CFF1C04 27 99 04 05 02 00 00 00')
+    assert.deepStrictEqual(t.taken(), [], 'non-input variants must not flicker')
+    t.send('1CFF1C01 27 99 01 03 08 00 00 00')
+    assert.deepStrictEqual(t.taken(), [
+      [P + 'WM_Valve_to_RW_Tank.state', false],
+      [P + 'WM_Valve_to_WM_Tank.state', true]
+    ])
+    t.send('1CFF1C01 27 99 01 00 00 00 00 00')
+    assert.deepStrictEqual(t.taken(), [])
+    t.send('1CFF1C04 27 99 04 03 08 01 00 00')
+    assert.deepStrictEqual(t.taken(), [], 'unchanged input status')
+  } finally { t.plugin.stop() }
+}
+
 // Sel Citron: a COI (module 08) with inputs wired to positive (16 Anchor
 // Drag - AIS, 17 BMS Load Contactor Input (On)) and one to negative (18 BMS
 // Load Contactor Input (Off)). To positive is the even bit.
