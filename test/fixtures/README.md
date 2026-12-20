@@ -22,3 +22,5 @@ meters on their Inputs and Meters tabs:
 - `SugarShack-20261220-01.zcf`: unmodified December 20 Sugar Shack ZCF for the mixed-output SSB Operation 2 switch and custom category regression; retains all older fixtures.
 
 - `The Pad 04.08.26.zcf`: unmodified August configuration (SHA-256 `e89d77600b54f07d0a339751c2ad4e34346a451fc05afb540a10c8f6c55a2431`); includes COI mixed and internal virtual signals and nine switch inputs. Used with November 15 captured status payloads.
+
+- `SugarShack-20261221-03.zcf`: unmodified December 21 configuration (SHA-256 `efe23be727602c56a799a304ef750fe3a460aae0900e96d15bb3078466346e9d`); 112 circuits, final SSB Operation (ID 122), custom categories Virtual and Empty Category separated by an undefined slot. Seven Virtual members, three display-visible; four solar charger CHG circuits remain hidden.
