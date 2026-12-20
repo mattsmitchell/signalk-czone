@@ -10,7 +10,8 @@ const cases = [
   ['Compass-Rose-28.06.26.zcf', 'Compass Rose 28.06.26', 35],
   ['Persevere-14.07.25.zcf', 'Persevere 14.07.25', 58],
   ['Sel-Citron-02.04.25.zcf', 'Sel Citron 02.04.25', 102],
-  ['Meitaki-07.04.25.zcf', 'Meitaki 07.04.25', 107]
+  ['Meitaki-07.04.25.zcf', 'Meitaki 07.04.25', 107],
+  ['The Pad 04.08.26.zcf', 'The Pad 04.08.26', 76]
 ]
 
 const fixtureDir = path.join(__dirname, 'fixtures')
@@ -29,7 +30,8 @@ async function main () {
     assert(mapping.circuits.every(c => c.name.length > 0), filename + ': circuit names')
     const expectedChanges = {
       'SugarShack-20260927-01.zcf': ['Fresh Water Pumps -> Port Fresh Water Pump', 'On Board -> Starlink'],
-      'Meitaki-07.04.25.zcf': ['AIS Ping -> Nav. AIS']
+      'Meitaki-07.04.25.zcf': ['AIS Ping -> Nav. AIS'],
+      'The Pad 04.08.26.zcf': ['Grey Water Dump  -> Grey Water Dump ToD Close', 'Light - Dboard & Fviewer - Seq 2 -> Lights - Duckboard']
     }
     const changes = new Set()
     for (const circuit of mapping.circuits) {

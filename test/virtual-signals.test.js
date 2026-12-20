@@ -179,3 +179,16 @@ for (const file of fs.readdirSync(path.join(__dirname, 'fixtures')).filter(f =>
     for (const o of c.virtual.outputs) assert.strictEqual(virtual.virtualSignalBit(c, o.module), null, file + ': ' + c.name)
   }
 }
+
+// The Pad's module-specific virtual controls must stay hidden and must not
+// generate independent PGN 65301 state, including the watermaker selectors.
+const pad = fixture('The Pad 04.08.26.zcf')
+assert.strictEqual(pad.circuits.filter(c => c.virtual.virtualOnly).length, 11)
+assert(pad.circuits.filter(c => c.virtual.virtualOnly).every(c => c.showInCircuitList === false))
+for (const module of pad.moduleAddresses) {
+  // Eligibility is independent of the actual bitmap values.
+  for (const bitmap of [0, 0xffffffff]) assert.deepStrictEqual(virtual.virtualSignalStates(pad, { module, bitmap }), [])
+  for (let page = 0; page < 8; page++) {
+    for (const bits of [0, 0xff]) assert.deepStrictEqual(virtual.virtualSignalStates(pad, { module, page, bits }), [])
+  }
+}

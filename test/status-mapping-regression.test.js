@@ -10,7 +10,8 @@ const fixtures = [
   'Compass-Rose-28.06.26.zcf',
   'Persevere-14.07.25.zcf',
   'Sel-Citron-02.04.25.zcf',
-  'Meitaki-07.04.25.zcf'
+  'Meitaki-07.04.25.zcf',
+  'The Pad 04.08.26.zcf'
 ]
 
 const fixtureDir = path.join(__dirname, 'fixtures')
@@ -91,6 +92,13 @@ async function main () {
         assert(circuit, 'SugarShack fixture circuit: ' + name)
         assert.strictEqual(circuit.statusModule, null, 'SugarShack virtual/master circuit: ' + name)
       }
+    }
+
+    if (filename === 'The Pad 04.08.26.zcf') {
+      assert.deepStrictEqual(Object.fromEntries(Object.entries(groups).map(([key, group]) => [key, group.length])),
+        { 'status-name': 43, 'status-output': 13, 'primary-module-channel': 0, unmapped: 20 })
+      const fwf = mapping.circuits.find(c => c.name === 'Watermaker - FWF')
+      assert.deepStrictEqual([fwf.statusModule, fwf.statusBit], [16, 4])
     }
 
     const total = Object.values(groups).reduce((sum, circuits) => sum + circuits.length, 0)
