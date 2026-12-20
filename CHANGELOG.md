@@ -1,10 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.3.0-beta.30
 
 - Support dedicated PGN 65301 virtual-signal feedback for mixed-output display switches without existing physical status mappings. Preserve existing single-output and physical state decoding.
 - Resolve custom category labels via signalk-czone-zcf 0.1.0-beta.4 and bind category navigation without interpolating labels into JavaScript.
-- Add December Sugar Shack configuration and SSB Operation 2 PUT/readback regression tests.
+- Add December Sugar Shack and The Pad configurations, SSB Operation 2 PUT/readback tests, and The Pad captured COI input replay and visibility/status regressions.
 
 ## 0.3.0-beta.29
 
