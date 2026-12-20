@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Support dedicated PGN 65301 virtual-signal feedback for mixed-output display switches without existing physical status mappings. Preserve existing single-output and physical state decoding.
+- Resolve custom category labels via signalk-czone-zcf 0.1.0-beta.4 and bind category navigation without interpolating labels into JavaScript.
+- Add December Sugar Shack configuration and SSB Operation 2 PUT/readback regression tests.
+
 ## 0.3.0-beta.29
 
 - Classify AC Output Interface (ACOI, module type 10) circuit current as AC regardless of module address, retaining support for the legacy 0xF8 AC module (#56).
